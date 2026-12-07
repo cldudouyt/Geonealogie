@@ -865,30 +865,26 @@ export async function getTreeCentered(rootId: string, generations = 2): Promise<
   const s = await getStore();
   const depth = Math.min(Math.max(Math.round(generations) || 2, 1), 8);
   const nodeIds = new Set<string>();
-  const directLineIds = new Set<string>();
-
-  function addDirectAncestors(id: string, depth: number) {
-    if (depth < 0 || directLineIds.has(id)) return;
-    directLineIds.add(id);
-    nodeIds.add(id);
-    for (const pid of (s.childToParents.get(id) || [])) {
-      addDirectAncestors(pid, depth - 1);
+  function collectLine(relations: Map<string, string[]>) {
+    const ids = new Set([rootId]);
+    let frontier = [rootId];
+    for (let generation = 0; generation < depth && frontier.length; generation++) {
+      const next: string[] = [];
+      for (const id of frontier) {
+        for (const relative of relations.get(id) ?? []) {
+          if (ids.has(relative)) continue;
+          ids.add(relative);
+          next.push(relative);
+        }
+      }
+      frontier = next;
     }
+    return ids;
   }
 
-  const descendantIds = new Set<string>();
-
-  function addDescendants(id: string, depth: number) {
-    if (depth <= 0) return;
-    descendantIds.add(id);
-    nodeIds.add(id);
-    for (const cid of (s.parentToChildren.get(id) || [])) {
-      if (!nodeIds.has(cid)) addDescendants(cid, depth - 1);
-    }
-  }
-
-  addDirectAncestors(rootId, depth);
-  addDescendants(rootId, depth + 1);
+  const directLineIds = collectLine(s.childToParents);
+  const descendantIds = collectLine(s.parentToChildren);
+  for (const id of [...directLineIds, ...descendantIds]) nodeIds.add(id);
 
   for (const id of directLineIds) {
     if (id === rootId) {

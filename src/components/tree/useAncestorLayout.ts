@@ -15,67 +15,59 @@ export interface AncestorNode {
   posInGen: number;// left-to-right index within generation
 }
 
-export function useAncestorLayout(treeData: TreeData | null): AncestorNode[] {
-  return useMemo(() => {
-    if (!treeData) return [];
+export function useAncestorLayout(treeData: TreeData | null, generations: number): AncestorNode[] {
+  return useMemo(() => buildAncestorLayout(treeData, generations), [treeData, generations]);
+}
 
-    const { rootId, nodes, links } = treeData;
-    const nodeMap = new Map<string, TreeNode>(nodes.map(n => [n.id, n]));
+export function buildAncestorLayout(treeData: TreeData | null, generations: number): AncestorNode[] {
+  if (!treeData) return [];
 
-    // parent link: source = parent, target = child
-    const childToParents = new Map<string, string[]>();
-    for (const link of links) {
-      if (link.type === 'parent') {
-        const arr = childToParents.get(link.target) || [];
-        arr.push(link.source);
-        childToParents.set(link.target, arr);
-      }
+  const { rootId, nodes, links } = treeData;
+  const nodeMap = new Map<string, TreeNode>(nodes.map(n => [n.id, n]));
+
+  // parent link: source = parent, target = child
+  const childToParents = new Map<string, string[]>();
+  for (const link of links) {
+    if (link.type === 'parent') {
+      const arr = childToParents.get(link.target) || [];
+      if (!arr.includes(link.source)) arr.push(link.source);
+      childToParents.set(link.target, arr);
     }
+  }
 
-    const result: AncestorNode[] = [];
-    const visited = new Set<string>();
-    const queue: Array<{ id: string; ahnen: number }> = [{ id: rootId, ahnen: 1 }];
+  const result: AncestorNode[] = [];
+  const branch = new Set<string>();
 
-    while (queue.length > 0) {
-      const { id, ahnen } = queue.shift()!;
-      if (visited.has(id)) continue;
-      visited.add(id);
+  function visit(id: string, ahnen: number, gen: number) {
+    const node = nodeMap.get(id);
+    if (!node || branch.has(id)) return;
+    result.push({
+      id,
+      displayName: node.displayName,
+      sex: node.sex,
+      birthYear: node.birthYear,
+      deathYear: node.deathYear,
+      occupation: node.occupation,
+      ahnen,
+      gen,
+      posInGen: ahnen - 2 ** gen,
+    });
 
-      const node = nodeMap.get(id);
-      if (!node) continue;
+    if (gen >= generations) return;
+    branch.add(id);
+    const parents = (childToParents.get(id) ?? []).filter(pid => nodeMap.has(pid));
+    const knownFather = parents.find(pid => nodeMap.get(pid)?.sex === 'M');
+    const knownMother = parents.find(pid => nodeMap.get(pid)?.sex === 'F');
 
-      const gen = Math.floor(Math.log2(ahnen));
-      const posInGen = ahnen - Math.pow(2, gen);
+    // Keep identified parents in their Sosa slots before filling an unknown slot.
+    const unknown = parents.filter(pid => nodeMap.get(pid)?.sex === 'U');
+    const father = knownFather ?? unknown[0];
+    const mother = knownMother ?? unknown.find(pid => pid !== father);
+    if (father) visit(father, 2 * ahnen, gen + 1);
+    if (mother) visit(mother, 2 * ahnen + 1, gen + 1);
+    branch.delete(id);
+  }
 
-      result.push({
-        id,
-        displayName: node.displayName,
-        sex: node.sex,
-        birthYear: node.birthYear,
-        deathYear: node.deathYear,
-        occupation: node.occupation,
-        ahnen,
-        gen,
-        posInGen,
-      });
-
-      const parents = childToParents.get(id) || [];
-      // Determine who is father (even) and mother (odd) by sex
-      const father =
-        parents.find(pid => nodeMap.get(pid)?.sex === 'M') ??
-        (parents.length > 0 ? parents[0] : undefined);
-      const mother =
-        parents.find(pid => nodeMap.get(pid)?.sex === 'F') ??
-        parents.find(pid => pid !== father);
-
-      if (father && !visited.has(father)) {
-        queue.push({ id: father, ahnen: 2 * ahnen });
-      }
-      if (mother && mother !== father && !visited.has(mother)) {
-        queue.push({ id: mother, ahnen: 2 * ahnen + 1 });
-      }
-    }
-
-    return result.sort((a, b) => a.ahnen - b.ahnen);
-  }, [treeData]);
+  visit(rootId, 1, 0);
+  return result.sort((a, b) => a.ahnen - b.ahnen);
 }

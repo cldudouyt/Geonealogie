@@ -10,6 +10,7 @@ type RadialMode = 'fan' | 'wheel';
 
 interface TreeRadialProps {
   treeData: TreeData;
+  generations: number;
   mode: RadialMode;
   onFocus?: (id: string) => void;
 }
@@ -130,9 +131,9 @@ function getViewBox(mode: RadialMode, rings: number): string {
 }
 
 /* ── Main component ─────────────────────────────────────────── */
-export default function TreeRadial({ treeData, mode, onFocus }: TreeRadialProps) {
+export default function TreeRadial({ treeData, generations, mode, onFocus }: TreeRadialProps) {
   const router = useRouter();
-  const ancestors = useAncestorLayout(treeData);
+  const ancestors = useAncestorLayout(treeData, generations);
 
   const segments = useMemo(() => buildRadial(ancestors, mode), [ancestors, mode]);
   const root = ancestors.find(a => a.gen === 0);
@@ -163,7 +164,7 @@ export default function TreeRadial({ treeData, mode, onFocus }: TreeRadialProps)
         {/* Arc segments */}
         {segments.map(seg => (
           <g
-            key={seg.node.id}
+            key={seg.node.ahnen}
             role="button" tabIndex={0} aria-label={`Explorer ${seg.node.displayName}`}
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (onFocus) onFocus(seg.node.id); else router.push(`/person/${seg.node.id}`); } }}
             style={{ cursor: 'pointer' }}

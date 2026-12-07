@@ -1,11 +1,12 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import type { TreeData } from '@/lib/types';
 import { useAncestorLayout } from './useAncestorLayout';
 
 interface TreeListeSosaProps {
   treeData: TreeData;
+  generations: number;
 }
 
 /* ── Generation label ────────────────────────────────────────── */
@@ -35,9 +36,8 @@ function badgeColors(gen: number) {
 }
 
 /* ── Main component ─────────────────────────────────────────── */
-export default function TreeListeSosa({ treeData }: TreeListeSosaProps) {
-  const router = useRouter();
-  const ancestors = useAncestorLayout(treeData);
+export default function TreeListeSosa({ treeData, generations }: TreeListeSosaProps) {
+  const ancestors = useAncestorLayout(treeData, generations);
 
   return (
     <div
@@ -80,9 +80,9 @@ export default function TreeListeSosa({ treeData }: TreeListeSosaProps) {
             .join(' · ');
 
           return (
-            <button
-              key={ancestor.id}
-              onClick={() => router.push(`/person/${ancestor.id}`)}
+            <Link
+              key={ancestor.ahnen}
+              href={`/person/${encodeURIComponent(ancestor.id)}`}
               style={{
                 width: '100%',
                 display: 'flex',
@@ -94,13 +94,14 @@ export default function TreeListeSosa({ treeData }: TreeListeSosaProps) {
                 borderBottom: isLast ? 'none' : '1px solid #f2ede3',
                 cursor: 'pointer',
                 textAlign: 'left',
+                textDecoration: 'none',
                 transition: 'background .12s',
               }}
               onMouseEnter={e => {
-                (e.currentTarget as HTMLButtonElement).style.background = '#f7f3ea';
+                (e.currentTarget).style.background = '#f7f3ea';
               }}
               onMouseLeave={e => {
-                (e.currentTarget as HTMLButtonElement).style.background = 'transparent';
+                (e.currentTarget).style.background = 'transparent';
               }}
             >
               {/* Sosa badge */}
@@ -174,7 +175,7 @@ export default function TreeListeSosa({ treeData }: TreeListeSosaProps) {
               >
                 <path d="M9 5l7 7-7 7" />
               </svg>
-            </button>
+            </Link>
           );
         })}
 

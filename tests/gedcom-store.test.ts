@@ -148,3 +148,27 @@ test('merging children already linked to the same parent keeps unique child link
   const ids = (await getStore()).parentToChildren.get('I3')!;
   assert.equal(ids.length, new Set(ids).size);
 });
+
+test('expands shared ancestors using their shortest path from the tree centre', async () => {
+  const { addNewPerson } = await import('../src/lib/overrides-store');
+  const { clearStore, getTreeCentered } = await import('../src/lib/gedcom-store');
+  const pedigree: [string, string[]][] = [
+    ['tree-shared-parent', ['tree-shared']],
+    ['tree-shared', ['tree-middle']],
+    ['tree-middle', ['tree-long']],
+    ['tree-long', ['tree-root']],
+    ['tree-shared', ['tree-root']],
+  ];
+  try {
+    for (const id of new Set(pedigree.flatMap(([parent, children]) => [parent, ...children]))) {
+      const relations = pedigree.flatMap(([parent, children]) => children.includes(id)
+        ? [{ relType: 'child' as const, relPersonId: parent }] : []);
+      await addNewPerson({ id, givenNames: id, surname: 'Test', sex: 'U', relations });
+    }
+    clearStore();
+    const tree = await getTreeCentered('tree-root', 3);
+    assert.ok(tree.nodes.some(node => node.id === 'tree-shared-parent'));
+  } finally {
+    clearStore();
+  }
+});
