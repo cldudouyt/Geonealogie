@@ -439,3 +439,9 @@ summary { cursor:pointer; padding:12px 0; font-weight:600; color:var(--green-700
 .research-bookmarks { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .research-bookmarks li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-block: 8px; }
 .research-bookmarks a { color: var(--green-700); overflow-wrap: anywhere; min-width: 0; }
+.quality-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.quality-indicator { border: 1px solid var(--line); padding: 16px; border-radius: var(--r-card); display: grid; align-content: start; gap: 8px; }
+.quality-indicator h3, .quality-indicator p { margin: 0; }
+.quality-indicator strong { font-size: 1.65rem; color: var(--green-700); }
+.quality-indicator progress { width: 100%; accent-color: var(--green-700); }
+.admin-operations { display: grid; gap: 12px; padding-left: 20px; }
