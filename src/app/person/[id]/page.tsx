@@ -3,6 +3,7 @@ import { getSession } from '@/lib/session';
 import { permits } from '@/lib/auth';
 import PersonTabs from '@/components/PersonTabs';
 import SourcesSection from '@/components/SourcesSection';
+import { BookmarkPerson } from '@/components/ResearchBookmarks';
 import { PersonJourney } from '@/components/PersonalJourney';
 import { loadOverrides } from '@/lib/overrides-store';
 export const dynamic = 'force-dynamic';
@@ -469,7 +470,7 @@ export default async function PersonPage({ params }: PersonPageProps) {
 
       <main className="max-w-4xl mx-auto p-6">
 
-<PersonJourney id={id} name={person.displayName} />
+<PersonJourney id={id} name={person.displayName} /><BookmarkPerson id={id} name={person.displayName} />
         <Suspense fallback={null}>
         <PersonTabs panels={[
           <>        {/* Bio narrative */}
