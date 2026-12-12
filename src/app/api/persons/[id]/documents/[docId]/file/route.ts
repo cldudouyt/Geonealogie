@@ -1,3 +1,5 @@
+import { readFile, realpath } from 'node:fs/promises';
+import path from 'node:path';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDocumentsForPerson } from '@/lib/documents-store';
 
@@ -35,6 +37,25 @@ export async function GET(
     });
   }
 
-  // Legacy public blob or local dev file — already reachable without this proxy.
+  // Next indexes public files at startup. Serve later local uploads directly.
+  if (doc.url.startsWith('/documents/')) {
+    const root = path.join(process.cwd(), 'public', 'documents');
+    try {
+      const file = await realpath(path.join(process.cwd(), 'public', doc.url));
+      if (!file.startsWith(root + path.sep)) throw new Error('Invalid document path');
+      return new NextResponse(new Uint8Array(await readFile(file)), {
+        headers: {
+          'Content-Type': doc.mimeType,
+          'Content-Disposition': contentDisposition(doc.originalName),
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'private, no-store',
+        },
+      });
+    } catch {
+      return NextResponse.json({ error: 'Document introuvable' }, { status: 404 });
+    }
+  }
+
+  // Legacy public blob.
   return NextResponse.redirect(new URL(doc.url, request.url));
 }

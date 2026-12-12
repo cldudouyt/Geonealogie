@@ -166,9 +166,6 @@ export default async function PersonPage({ params }: PersonPageProps) {
     ? (await Promise.all(person.adoptedChildIds.map(cid => getPerson(cid)))).filter(Boolean) as PersonRecord[]
     : [];
 
-  const heroGradient = person.sex === 'F'
-    ? 'linear-gradient(135deg, #15271f 0%, #1e3a2f 60%, #3d5c4a 100%)'
-    : 'linear-gradient(135deg, #15271f 0%, #1e3a2f 60%, #2f5142 100%)';
   const bio = generateBio(person, parents, spouses, children);
 
   // Build map markers for person + close relatives
@@ -285,35 +282,17 @@ export default async function PersonPage({ params }: PersonPageProps) {
   const initials = person.displayName.split(' ').filter(Boolean).slice(0, 2).map((w: string) => w[0]).join('').toUpperCase() || '?';
 
   return (
-    <div className="min-h-full bg-[#f4f1ea]">
-      {/* Hero header */}
-      <div className="relative overflow-hidden" style={{ background: heroGradient, minHeight: '260px' }}>
-        {/* Blurred photo background */}
-        {person.photoUrl && (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={person.photoUrl}
-              alt=""
-              aria-hidden
-              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', filter: 'blur(12px)', transform: 'scale(1.1)', opacity: 0.45 }}
-            />
-            <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.55) 100%)' }} />
-          </>
-        )}
-
-        {/* Subtle texture overlay */}
-        <div style={{ position: 'absolute', inset: 0, backgroundImage: 'url("data:image/svg+xml,%3Csvg width=\'40\' height=\'40\' viewBox=\'0 0 40 40\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cg fill=\'%23ffffff\' fill-opacity=\'0.04\'%3E%3Cpath d=\'M0 0h40v40H0z\' fill=\'none\'/%3E%3Ccircle cx=\'20\' cy=\'20\' r=\'1\'/%3E%3C/g%3E%3C/svg%3E")', pointerEvents: 'none' }} />
-
+    <div className="min-h-full person-folio">
+      <div className="profile-hero">
         {/* Actions bar */}
         <div className="relative z-10 flex items-center justify-between px-4 pt-4 gap-2">
-          <Link href="/" className="flex items-center gap-1.5 text-white/75 hover:text-white text-sm transition-colors shrink-0">
+          <Link href="/" aria-label="Accueil" className="flex items-center gap-1.5 text-white/75 hover:text-white text-sm transition-colors shrink-0">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
             <span className="hidden sm:inline">Accueil</span>
           </Link>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap justify-end items-center gap-1.5">
             <ShareButton personId={id} />
             <Link
               href={`/person/${id}/print`}
@@ -359,7 +338,7 @@ export default async function PersonPage({ params }: PersonPageProps) {
         </div>
 
         {/* Hero identity */}
-        <div className="relative z-10 px-6 pb-8 pt-6 flex items-end gap-5">
+        <div className="profile-id relative z-10 flex items-center gap-5">
           {/* Avatar */}
           <div style={{ position: 'relative', flexShrink: 0 }}>
             {person.photoUrl ? (
@@ -398,6 +377,7 @@ export default async function PersonPage({ params }: PersonPageProps) {
             <h1 style={{ fontFamily: 'var(--font-serif, Georgia, serif)', fontSize: '2rem', fontWeight: 700, color: 'white', margin: 0, lineHeight: 1.2, textShadow: '0 1px 6px rgba(0,0,0,0.4)' }}>
               {formatGivenNames(person.givenNames)} {person.surname}
             </h1>
+            {(person.birthYear || person.deathYear) && <p className="profile-years">{person.birthYear}{person.deathYear && (person.birthYear ? ' – ' : '† ') + person.deathYear}</p>}
             {/* Meta line: birth place (dept) · occupation · age */}
             {(person.birthPlace || person.occupations.length > 0 || person.birthYear) && (() => {
               const placeParts = person.birthPlaceFull?.split(',').map((s: string) => s.trim()) ?? [];
@@ -470,7 +450,10 @@ export default async function PersonPage({ params }: PersonPageProps) {
 
       <main className="max-w-4xl mx-auto p-6">
 
-<PersonJourney id={id} name={person.displayName} /><BookmarkPerson id={id} name={person.displayName} />
+        <div className="profile-actions">
+          <PersonJourney id={id} name={person.displayName} />
+          <BookmarkPerson id={id} name={person.displayName} />
+        </div>
         <Suspense fallback={null}>
         <PersonTabs panels={[
           <>        {/* Bio narrative */}

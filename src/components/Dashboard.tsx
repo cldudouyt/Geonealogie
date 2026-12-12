@@ -1,5 +1,6 @@
 import { getAllPersons, getStore } from '@/lib/gedcom-store';
-import { ResearchBookmarks } from './ResearchBookmarks';
+import { listAllDocuments, isImageMime } from '@/lib/documents-store';
+import AlbumCover from './AlbumCover';
 import { PersonalJourney } from './PersonalJourney';
 import { loadOverrides } from '@/lib/overrides-store';
 import Link from 'next/link';
@@ -14,8 +15,9 @@ interface SurnameGroup {
   sampleNames: string[];
 }
 
-async function buildSurnameGroups(): Promise<SurnameGroup[]> {
-  const persons = await getAllPersons();
+type People = Awaited<ReturnType<typeof getAllPersons>>;
+
+function buildSurnameGroups(persons: People): SurnameGroup[] {
   const groups = new Map<string, { ids: string[]; names: Set<string>; oldest?: { id: string; year: number } }>();
 
   for (const p of persons) {
@@ -40,8 +42,7 @@ async function buildSurnameGroups(): Promise<SurnameGroup[]> {
     .sort((a, b) => b.count - a.count);
 }
 
-async function getStats() {
-  const persons = await getAllPersons();
+async function getStats(persons: People) {
   const store = await getStore();
   const years = persons.map(p => p.birthYear ? parseInt(p.birthYear) : null).filter((y): y is number => y !== null);
   const minYear = years.length ? Math.min(...years) : null;
@@ -103,68 +104,36 @@ const SEX_INK: Record<string, string> = {
 };
 
 export default async function Dashboard() {
-  const stats = await getStats();
-  const surnameGroups = await buildSurnameGroups();
-  const people = await getAllPersons();
+  const [people, documents] = await Promise.all([getAllPersons(), listAllDocuments().catch(() => [])]);
+  const stats = await getStats(people);
+  const surnameGroups = buildSurnameGroups(people);
+  const names = new Map(people.map(p => [p.id, p.displayName]));
+  const photo = documents.sort((a,b) => b.uploadedAt.localeCompare(a.uploadedAt)).find(d => d.docType === 'photo' && !d.deletionPending &&
+    isImageMime(d.mimeType) && names.has(d.personId) && (d.title?.trim() || d.caption?.trim()));
+  const cover = photo ? {
+    src: `/api/persons/${encodeURIComponent(photo.personId)}/documents/${encodeURIComponent(photo.id)}/file`,
+    title: photo.title?.trim() || photo.caption!.trim(),
+    caption: [photo.takenDate, photo.title?.trim() ? photo.caption : ''].filter(Boolean).join(' · '),
+    name: names.get(photo.personId)!,
+    href: `/album#photo-${encodeURIComponent(photo.id)}`,
+  } : null;
   const story = people.find(p => p.photoUrl && p.notes) ?? people.find(p => p.notes && p.events.length > 1) ?? people.find(p => p.notes) ?? people.find(p => p.birthYear && p.deathYear && p.occupations.length > 0);
   const centuryMax = stats.centuries.length ? Math.max(...stats.centuries.map(c => c.count)) : 1;
 
   return (
-    <div className="dashboard" style={{ background: 'var(--paper-body)', minHeight: '100vh' }}>
-
-      {/* ── Hero ── */}
-      <div className="dashboard-hero" style={{ padding: '52px 48px 44px', maxWidth: '1080px', margin: '0 auto' }}>
-        <div className="dashboard-intro">
-        <form action="/search" className="home-search"><label htmlFor="home-search">Retrouver une personne</label><div className="action-row"><input id="home-search" name="q" type="search" placeholder="Nom, prénom ou lieu" /><button className="primary-action" type="submit">Rechercher</button></div></form>
-        {/* Tag */}
-        <span
-          style={{
-            display: 'inline-block',
-            fontSize: '11px',
-            fontFamily: 'var(--font-sans)',
-            fontWeight: 700,
-            padding: '4px 14px',
-            borderRadius: 999,
-            border: '1px solid var(--green-600)',
-            color: 'var(--green-600)',
-            letterSpacing: '.08em',
-            textTransform: 'uppercase',
-            background: 'transparent',
-            marginBottom: '20px',
-          }}
-        >
-          MÉMOIRE FAMILIALE · DEPUIS 1799
-        </span>
-
-        {/* H1 */}
-        <h1
-          style={{
-            fontFamily: 'var(--font-serif)',
-            fontSize: 'clamp(40px, 5vw, 58px)',
-            fontWeight: 500,
-            color: 'var(--ink-900)',
-            letterSpacing: 'var(--track-tight)',
-            lineHeight: 'var(--lh-tight)',
-            margin: '0 0 14px',
-          }}
-        >
-          Sept générations, une seule histoire.
-        </h1>
-
-        {/* Sous-titre */}
-        <p
-          style={{
-            fontSize: 'var(--text-base)',
-            color: 'var(--ink-secondary)',
-            marginBottom: '40px',
-            maxWidth: '560px',
-            lineHeight: 'var(--lh-body)',
-          }}
-        >
-          Explorez l&apos;arbre de la famille Dudouyt — des percepteurs de la Manche aux Mercader de Barcelone et Santiago de Cuba.
-        </p>
-
-        </div><PersonalJourney /><ResearchBookmarks />
+    <main className="dashboard folio">
+      <div className="folio-heading">
+        <h1>Famille Dudouyt</h1>
+        <form action="/search" role="search">
+          <button type="submit" aria-label="Rechercher">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          </button>
+          <input id="home-search" name="q" aria-label="Retrouver une personne" type="search" placeholder="Nom, prénom ou lieu…" />
+        </form>
+      </div>
+      <AlbumCover photo={cover} />
+      <PersonalJourney />
+      <div className="folio-facts">
         {/* Stats en colonnes */}
         <div className="dashboard-stats" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'stretch', gap: 0, paddingTop: '24px', borderTop: '1px solid var(--line)' }}>
           {[
@@ -219,7 +188,10 @@ export default async function Dashboard() {
         </div>
       </div>
 
-      <div className="dashboard-journey">{story && <section className="story-card">{story.photoUrl && <img className="story-photo" src={story.photoUrl} alt={`Portrait de ${story.displayName}`} />}<div><p className="eyebrow">Une vie à découvrir</p><h2>{story.displayName}</h2><p>{story.notes?.slice(0, 220) || `${story.displayName} (${story.birthYear}–${story.deathYear}). ${story.occupations.join(', ')}. Découvrez les événements et les lieux renseignés dans sa fiche.`}{(story.notes?.length ?? 0) > 220 ? '…' : ''}</p><Link className="secondary-action" href={`/person/${story.id}`}>Découvrir son histoire et ses documents →</Link></div></section>}</div>
+      <div className="dashboard-journey">{story && <section className="story-card">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {story.photoUrl && <img className="story-photo" src={story.photoUrl} alt={`Portrait de ${story.displayName}`} />}
+        <div><p className="eyebrow">Une vie à découvrir</p><h2>{story.displayName}</h2><p>{story.notes?.slice(0, 220) || `${story.displayName} (${story.birthYear}–${story.deathYear}). ${story.occupations.join(', ')}. Découvrez les événements et les lieux renseignés dans sa fiche.`}{(story.notes?.length ?? 0) > 220 ? '…' : ''}</p><Link className="secondary-action" href={`/person/${story.id}`}>Découvrir son histoire et ses documents →</Link></div></section>}</div>
 
       {/* ── Ce jour-là / Parcours migratoires ── */}
       <div className="dashboard-content" style={{ maxWidth: '1080px', margin: '0 auto', padding: '0 48px 30px' }}>
@@ -242,112 +214,11 @@ export default async function Dashboard() {
         }}
       >
 
-        {/* Grille navigation rapide */}
-        <div className="dashboard-grid"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            gap: '18px',
-            marginBottom: '30px',
-          }}
-        >
-          {[
-            {
-              href: '/tree',
-              iconPath: (
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" width="24" height="24">
-                  <path d="M12 3v18M12 3c-3 0-5 2-5 5s2 4 5 4M12 3c3 0 5 2 5 5s-2 4-5 4M12 12c-3 0-5 2-5 5M12 12c3 0 5 2 5 5" />
-                </svg>
-              ),
-              title: "Parcourir l'arbre",
-              subtitle: 'Vertical, éventail, roue ou liste.',
-            },
-            {
-              href: '/network',
-              iconPath: (
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" width="24" height="24">
-                  <circle cx="12" cy="12" r="3" />
-                  <circle cx="4" cy="6" r="2" />
-                  <circle cx="20" cy="6" r="2" />
-                  <circle cx="4" cy="18" r="2" />
-                  <circle cx="20" cy="18" r="2" />
-                  <path d="M6 6.5l4 4M14 13.5l4 4M6 17.5l4-4M14 10.5l4-4" />
-                </svg>
-              ),
-              title: 'Réseau de relations',
-              subtitle: 'Le maillage de la famille.',
-            },
-            {
-              href: '/anniversaires',
-              iconPath: (
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" width="24" height="24">
-                  <rect x="3" y="4" width="18" height="18" rx="3" />
-                  <path d="M16 2v4M8 2v4M3 10h18" />
-                </svg>
-              ),
-              title: 'Anniversaires',
-              subtitle: 'À venir ce mois-ci.',
-            },
-          ].map((card) => (
-            <a
-              key={card.href}
-              href={card.href}
-              className="dash-nav-card"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '16px',
-                padding: '20px',
-                borderRadius: 'var(--r-card)',
-                border: '1px solid var(--line)',
-                textDecoration: 'none',
-                color: 'var(--ink-900)',
-              }}
-            >
-              <div
-                style={{
-                  width: '48px',
-                  height: '48px',
-                  borderRadius: '14px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                  background: 'var(--ok-bg)',
-                  color: 'var(--green-600)',
-                }}
-              >
-                {card.iconPath}
-              </div>
-              <div style={{ flex: 1 }}>
-                <p
-                  style={{
-                    fontFamily: 'var(--font-sans)',
-                    fontSize: 'var(--text-sm)',
-                    fontWeight: 600,
-                    color: 'var(--ink-900)',
-                    margin: 0,
-                  }}
-                >
-                  {card.title}
-                </p>
-                <p
-                  style={{
-                    fontFamily: 'var(--font-sans)',
-                    fontSize: 'var(--text-xs)',
-                    color: 'var(--ink-secondary)',
-                    margin: '3px 0 0',
-                  }}
-                >
-                  {card.subtitle}
-                </p>
-              </div>
-              <svg width="14" height="14" viewBox="0 0 14 14" style={{ flexShrink: 0, color: 'var(--ink-400)', opacity: 0.7 }}>
-                <path d="M4 2l6 5-6 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-            </a>
-          ))}
-        </div>
+        <nav className="folio-links" aria-label="Autres découvertes">
+          <Link href="/network">Réseau de relations →</Link>
+          <Link href="/anniversaires">Anniversaires →</Link>
+          <Link href="/relation">Chemin de parenté →</Link>
+        </nav>
 
         {/* Grille principale 2 colonnes */}
         <div className="dashboard-grid"
@@ -595,6 +466,6 @@ export default async function Dashboard() {
           </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

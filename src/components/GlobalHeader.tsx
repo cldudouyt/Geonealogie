@@ -1,8 +1,8 @@
 'use client';
-import { useSession } from './SessionContext';
+
 import { useRouter } from 'next/navigation';
 import { useState, useRef, useEffect, useCallback } from 'react';
-import Link from 'next/link';
+
 
 interface SearchResult {
   id: string;
@@ -13,8 +13,7 @@ interface SearchResult {
   birthPlace?: string;
 }
 
-export default function GlobalHeader() {
-  const { canEdit } = useSession();
+export default function GlobalHeader({ onNavigate }: { onNavigate: () => void }) {
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
@@ -49,6 +48,8 @@ export default function GlobalHeader() {
 
   const handleChange = (value: string) => {
     setQuery(value);
+    setActiveIndex(-1);
+    setResults([]);
     const version = ++searchVersion.current;
     setOpen(false);
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -60,12 +61,13 @@ export default function GlobalHeader() {
     setOpen(false);
     setQuery('');
     setResults([]);
+    onNavigate();
     router.push(`/person/${id}`);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (activeIndex >= 0 && results[activeIndex]) {
+    if (open && activeIndex >= 0 && results[activeIndex]) {
       goToPerson(results[activeIndex].id);
       return;
     }
@@ -73,6 +75,7 @@ export default function GlobalHeader() {
     ++searchVersion.current;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     setOpen(false);
+    onNavigate();
     router.push(q ? `/search?q=${encodeURIComponent(q)}` : '/search');
   };
 
@@ -134,7 +137,7 @@ export default function GlobalHeader() {
             style={{
               width: '100%', height: 40, border: `1px solid ${focused ? '#2f5142' : '#e0d8c6'}`,
               background: '#fffdf9', borderRadius: 11, padding: '0 14px 0 40px',
-              fontFamily: 'inherit', fontSize: 13.5, color: '#1c1f1c', outline: 'none',
+              fontFamily: 'inherit', fontSize: 16, color: '#1c1f1c', outline: 'none',
               cursor: 'text', boxSizing: 'border-box',
               boxShadow: focused ? '0 0 0 3px rgba(47,81,66,.12)' : 'none',
               transition: 'border-color .15s, box-shadow .15s',
@@ -198,6 +201,7 @@ export default function GlobalHeader() {
               onMouseDown={e => e.preventDefault()}
               onClick={() => {
                 setOpen(false);
+                onNavigate();
                 router.push(`/search?q=${encodeURIComponent(query.trim())}`);
               }}
               style={{
@@ -213,29 +217,6 @@ export default function GlobalHeader() {
         )}
       </div>
 
-      {/* Actions */}
-      <div className="header-actions" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
-        {canEdit && <Link href="/feedback/new" style={{
-          height: 38, padding: '0 15px', borderRadius: 10, border: '1px solid #e0d8c6',
-          background: '#fffdf9', color: '#3a4038', fontSize: 13, fontWeight: 600,
-          display: 'flex', alignItems: 'center', gap: 7, textDecoration: 'none',
-        }}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 20h9M3 20l1-4 11-11a2.1 2.1 0 0 1 3 3L7 19z"/>
-          </svg>
-          Suggérer
-        </Link>}
-        <a href="/api/export/gedcom" style={{
-          height: 38, padding: '0 15px', borderRadius: 10, border: '1px solid transparent',
-          background: '#1e3a2f', color: '#f1ede2', fontSize: 13, fontWeight: 600,
-          display: 'flex', alignItems: 'center', gap: 7, textDecoration: 'none',
-        }}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 21h14"/>
-          </svg>
-          Exporter
-        </a>
-      </div>
     </header>
   );
 }

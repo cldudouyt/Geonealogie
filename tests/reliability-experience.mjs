@@ -43,6 +43,7 @@ try {
   await page.getByRole('button', { name: '☆ Garder pour mes recherches' }).click();
   await page.getByText('Fiche ajoutée à vos recherches.').waitFor();
   await page.goto(base + '/');
+  await page.getByRole('button', { name: 'Mes fiches enregistrées' }).click();
   await page.locator('.research-bookmarks a[href="/person/qa-person"]').waitFor();
   await page.locator('.research-bookmarks button').click();
   await page.getByText('Trouver une fiche à étudier').waitFor();
@@ -73,6 +74,7 @@ try {
   await page.goBack();
   await page.locator('main a[href="/person/qa-person"]').waitFor();
   assert.equal(await page.getByPlaceholder('Nom, prénom, lieu, date…').inputValue(), 'Camille');
+  await page.getByRole('button', { name: 'Recherche rapide' }).click();
   await page.getByRole('combobox', { name: 'Rechercher une personne' }).fill('Autre');
   await page.getByRole('combobox', { name: 'Rechercher une personne' }).press('Enter');
   await page.waitForURL(base + '/search?q=Autre');
@@ -83,6 +85,36 @@ try {
   // No API key is present: errors must be sanitized and returned before streaming 200.
   for (let i = 0; i < 10; i++) assert.equal((await context.request.post(base + '/api/ai', { data: { mode: 'chat', message: 'Synthetic QA' } })).status(), 502);
   assert.equal((await context.request.post(base + '/api/ai', { data: { mode: 'chat', message: 'Synthetic QA' } })).status(), 429);
+  // Only a nominated photo should appear on the family cover.
+  await page.goto(base + '/');
+  await page.locator('.cover img[src="/horizon.svg"]').waitFor();
+  const coverUpload = await context.request.post(base + '/api/persons/qa-person/documents', {
+    multipart: {
+      title: 'Souvenir de famille QA', docType: 'photo',
+      file: { name: 'qa.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64') },
+    },
+  });
+  assert.equal(coverUpload.status(), 201);
+  const { document: cover } = await coverUpload.json();
+  try {
+    await page.reload();
+    await page.getByRole('heading', { name: 'Souvenir de famille QA' }).waitFor();
+    await page.locator('.cover img').evaluate(img => img.decode());
+    await page.getByRole('link', { name: /Découvrir la photo/ }).click();
+    await page.waitForURL(base + '/album#photo-' + cover.id);
+    await page.locator('a:target').waitFor();
+    assert.equal(await page.locator('a:target').getAttribute('href'), '/api/persons/qa-person/documents/' + cover.id + '/file');
+  } finally {
+    assert.equal((await context.request.delete(base + '/api/persons/qa-person/documents/' + cover.id)).status(), 200);
+  }
+  await page.setViewportSize({ width: 320, height: 740 });
+  for (const route of ['/', '/person/qa-person', '/tree?focus=qa-person']) {
+    await page.goto(base + route);
+    await page.waitForLoadState('networkidle');
+    assert.ok(await page.locator('.app-scroller').evaluate(el => el.scrollWidth <= el.clientWidth), route);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  console.log('PASS family cover, album anchor and narrow mobile layout');
   const uploaded = await context.request.post(base + '/api/persons/qa-person/documents', { multipart: { file: { name: 'qa.txt', mimeType: 'text/plain', buffer: Buffer.from('Synthetic QA') } } });
   assert.equal(uploaded.status(), 201);
   const { document: doc } = await uploaded.json();
@@ -106,7 +138,7 @@ try {
   for (let i = 0; i < 5; i++) {
     await page.locator('input[type=email]').fill(emailFor('wrong-synthetic-password')); await page.locator('input[type=password]').fill('wrong-synthetic-password');
     await page.locator('button[type=submit]').click();
-    await page.getByText('Mot de passe incorrect ou accès non configuré.', { exact: true }).waitFor();
+    await page.getByText('Email ou mot de passe incorrect.', { exact: true }).waitFor();
     await page.reload();
   }
   await page.locator('input[type=email]').fill(emailFor('qa-admin')); await page.locator('input[type=password]').fill('qa-admin');

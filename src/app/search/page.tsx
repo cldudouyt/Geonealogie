@@ -222,7 +222,7 @@ function ArchiveCard({
           ? '…'
           : hits === null
           ? 'Consulter le site →'
-          : `${hits} piste${hits !== 1 ? 's' : ''} trouvée${hits !== 1 ? 's' : ''} →`}
+          : `${hits} piste${hits > 1 ? 's' : ''} trouvée${hits > 1 ? 's' : ''} →`}
       </p>
     </a>
   );
@@ -306,8 +306,9 @@ function SearchForm({ initialParams }: { initialParams: string }) {
   const [results, setResults] = useState<PersonSummary[]>([]);
   const [total, setTotal] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [searched, setSearched] = useState(false);
+  const hasFilters = ['q','surname','place','occupation','sex','birthFrom','birthTo'].some(key => searchParams.get(key));
+  const [loading, setLoading] = useState(hasFilters);
+  const [searched, setSearched] = useState(hasFilters);
   const [searchError, setSearchError] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(['surname','place','occupation','sex','birthFrom','birthTo'].some(key => searchParams.has(key)));
   const [archiveHits, setArchiveHits] = useState<ArchiveHits>({});
@@ -317,36 +318,33 @@ function SearchForm({ initialParams }: { initialParams: string }) {
   const requestVersion = useRef(0);
   const archiveVersion = useRef(0);
 
-  const search = useCallback(
-    async (pageNum: number = 1) => {
-      const version = ++requestVersion.current;
-      setLoading(true);
-      setSearched(true);
-      setSearchError(false);
+  async function search(pageNum = 1) {
+    const version = ++requestVersion.current;
+    setLoading(true);
+    setSearched(true);
+    setSearchError(false);
 
-      const params = new URLSearchParams(initialParams);
-      params.set('page', String(pageNum));
-      params.set('limit', String(limit));
+    const params = new URLSearchParams(initialParams);
+    params.set('page', String(pageNum));
+    params.set('limit', String(limit));
 
-      try {
-        const res = await fetch(`/api/persons?${params}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (version !== requestVersion.current) return;
-        setResults(data.persons || []);
-        setTotal(data.total || 0);
-        setCurrentPage(pageNum);
-      } catch {
-        if (version !== requestVersion.current) return;
-        setResults([]);
-        setTotal(0);
-        setSearchError(true);
-      } finally {
-        if (version === requestVersion.current) setLoading(false);
-      }
-    },
-    [initialParams]
-  );
+    try {
+      const res = await fetch(`/api/persons?${params}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (version !== requestVersion.current) return;
+      setResults(data.persons || []);
+      setTotal(data.total || 0);
+      setCurrentPage(pageNum);
+    } catch {
+      if (version !== requestVersion.current) return;
+      setResults([]);
+      setTotal(0);
+      setSearchError(true);
+    } finally {
+      if (version === requestVersion.current) setLoading(false);
+    }
+  }
 
   const fetchArchiveHits = useCallback(async (q: string) => {
     const version = ++archiveVersion.current;
@@ -391,11 +389,8 @@ function SearchForm({ initialParams }: { initialParams: string }) {
   };
 
   useEffect(() => {
-    if (!['q','surname','place','occupation','sex','birthFrom','birthTo'].some(key => searchParams.get(key))) return;
+    if (!hasFilters) return;
     const version = ++requestVersion.current;
-    setSearched(true);
-    setLoading(true);
-    setSearchError(false);
     const params = new URLSearchParams(initialParams);
     params.set('page', '1'); params.set('limit', String(limit));
     fetch(`/api/persons?${params}`)
@@ -420,8 +415,7 @@ function SearchForm({ initialParams }: { initialParams: string }) {
     // These refs are request counters, not DOM nodes: invalidate all in-flight responses.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     return () => { ++requestVersion.current; ++archiveVersion.current; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [hasFilters, initialParams]);
 
   const showArchives = true;
   const invalidYears = !!(birthFrom && birthTo && Number(birthFrom) > Number(birthTo));
