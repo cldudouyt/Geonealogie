@@ -41,7 +41,7 @@ export async function POST(
 
   // ── Mode blob : le client a déjà uploadé le fichier, on reçoit juste les métadonnées en JSON ──
   if (contentType.includes('application/json')) {
-    let body: { url: string; originalName: string; title?: string; mimeType: string; size: number };
+    let body: { url: string; originalName: string; title?: string; docType?: string; mimeType: string; size: number };
     try {
       body = await req.json();
     } catch {
@@ -75,6 +75,7 @@ export async function POST(
       access: body.url.includes('.private.blob.vercel-storage.com') ? ('private' as const) : undefined,
       originalName: body.originalName,
       title: body.title?.trim() || undefined,
+      docType: body.docType === 'photo' && body.mimeType.startsWith('image/') && body.title?.trim() ? 'photo' as const : undefined,
       mimeType: body.mimeType,
       size: body.size,
       uploadedAt: new Date().toISOString(),
@@ -119,6 +120,7 @@ export async function POST(
     access: url.includes('.private.blob.vercel-storage.com') ? ('private' as const) : undefined,
     originalName: file.name,
     title,
+    docType: formData.get('docType') === 'photo' && file.type.startsWith('image/') && title ? 'photo' as const : undefined,
     mimeType: file.type,
     size: file.size,
     uploadedAt: new Date().toISOString(),

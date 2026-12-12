@@ -2,6 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { TreeIcon, MapIcon } from './NavRail';
 type Reference = { id: string; name: string };
 function subscribe(callback: () => void) { window.addEventListener('storage', callback); window.addEventListener('geo-preference', callback); return () => { window.removeEventListener('storage', callback); window.removeEventListener('geo-preference', callback); }; }
 function usePreference<T>(key: string): T | null {
@@ -20,20 +21,24 @@ export function PersonalJourney() {
   const value = usePreference<string>('geo-last');
   const last = typeof value === 'string' && /^\/(tree|person\/|map|timeline)/.test(value) ? value : null;
   return (
-    <section className="journey-card" aria-labelledby="journey-title">
-      <div>
-        <p className="eyebrow">Votre histoire commence ici</p>
-        <h2 id="journey-title">{reference ? `À partir de ${reference.name}` : 'Retrouvez votre place dans la famille'}</h2>
-        <p>Choisissez votre fiche pour explorer vos ancêtres et comprendre vos liens de parenté.</p>
-      </div>
-      <div className="action-row">
-        {last && <Link className="primary-action" href={last}>Reprendre mon exploration</Link>}
-        <Link className="secondary-action" href={reference ? `/tree?focus=${encodeURIComponent(reference.id)}` : '/search?choose=me'}>
-          {reference ? 'Explorer mes ancêtres' : "Me retrouver dans l'arbre"}
+    <section className="continue" aria-labelledby="journey-title">
+      <h2 id="journey-title">{last ? 'Au fil de mes recherches' : reference ? 'Explorer ma famille' : 'Retrouvez votre place dans la famille'}</h2>
+      <div className="continue-links">
+        <Link aria-label={last ? "Reprendre mon exploration" : undefined} href={last || (reference ? '/person/' + encodeURIComponent(reference.id) : '/search?choose=me')}>
+          <span className="round-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+          <span><strong>{last ? 'Reprendre mon exploration' : reference ? reference.name : 'Me retrouver'}</strong>
+          <small>{last ? 'Dernière page consultée' : reference ? 'Ma fiche' : 'Choisir ma fiche'}</small></span>
         </Link>
-        {reference && <Link href="/search?choose=me">Changer de personne</Link>}
+        <Link aria-label={reference ? "Explorer mes ancêtres" : undefined} href={reference ? '/tree?focus=' + encodeURIComponent(reference.id) : '/tree'}>
+          <span className="round-icon"><TreeIcon /></span>
+          <span><strong>{reference ? 'Explorer mes ancêtres' : 'Mon arbre'}</strong>
+          <small>{reference ? reference.name : 'Parcourir les générations'}</small></span>
+        </Link>
+        <Link href="/map"><span className="round-icon"><MapIcon /></span>
+          <span><strong>Mes origines</strong><small>Voir la carte</small></span>
+        </Link>
       </div>
-      <p className="helper-text">Votre point de départ est mémorisé sur cet appareil.</p>
+      {(last || reference) && <Link className="change-root" href="/search?choose=me">{reference ? 'Changer de personne de référence' : 'Choisir ma fiche'}</Link>}
     </section>
   );
 }

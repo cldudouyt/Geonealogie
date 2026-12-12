@@ -5,7 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useReference } from '@/components/PersonalJourney';
 import type { TreeData, TreeNode } from '@/lib/types';
-import TreeVertical, { useIsNarrow } from '@/components/tree/TreeVertical';
+import TreeVertical from '@/components/tree/TreeVertical';
 import TreeRadial from '@/components/tree/TreeRadial';
 import TreeListeSosa from '@/components/tree/TreeListeSosa';
 
@@ -172,7 +172,7 @@ const TABS: { id: ViewMode; label: string }[] = [
 
 const GEN_OPTIONS = [1, 2, 3, 4, 5];
 const DEFAULT_GENERATIONS = 4;
-const DEFAULT_GENERATIONS_DESKTOP_VERTICAL = 3;
+const DEFAULT_GENERATIONS_VERTICAL = 3;
 
 /* ── Dot-grid background ─────────────────────────────────────── */
 const DOT_GRID: React.CSSProperties = {
@@ -226,8 +226,7 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
   const viewParam = searchParams.get('view') as ViewMode | null;
   const view: ViewMode = TABS.some(t => t.id === viewParam) ? viewParam! : 'vertical';
   const genParam = GEN_OPTIONS.find(n => String(n) === searchParams.get('gen'));
-  const isNarrow = useIsNarrow();
-  const defaultGenerations = view === 'vertical' && !isNarrow ? DEFAULT_GENERATIONS_DESKTOP_VERTICAL : DEFAULT_GENERATIONS;
+  const defaultGenerations = view === 'vertical' ? DEFAULT_GENERATIONS_VERTICAL : DEFAULT_GENERATIONS;
   const generations = genParam ?? defaultGenerations;
 
 
@@ -360,8 +359,13 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
       }}
     >
       <div className="tree-top-actions">
-        <button ref={fullscreenButton} type="button" className="secondary-action" onClick={() => setFullscreen(v => !v)}>
-          {fullscreen ? 'Quitter le plein écran' : 'Arbre en plein écran'}
+        <h1>Mon arbre</h1>
+        <select aria-label="Nombre de générations" value={generations} onChange={event => setGenerations(Number(event.target.value))}>
+          {GEN_OPTIONS.map(n => <option key={n} value={n}>{n} génération{n > 1 ? 's' : ''}</option>)}
+        </select>
+        <button ref={fullscreenButton} aria-label={fullscreen ? 'Quitter le plein écran' : 'Arbre en plein écran'} type="button" className="secondary-action" onClick={() => setFullscreen(v => !v)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d={fullscreen ? 'M9 2v7H2m13-7v7h7M9 22v-7H2m13 7v-7h7' : 'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'}/></svg>
+          <span>{fullscreen ? 'Quitter le plein écran' : 'Plein écran'}</span>
         </button>
       </div>
       <dialog
@@ -375,6 +379,7 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
         </button>
         {selected && (
           <>
+            <p className="folio-kicker">Personne sélectionnée</p>
             <h2 id="person-preview-title">{selected.displayName}</h2>
             {(selected.birthYear || selected.deathYear) && (
               <p>{[selected.birthYear, selected.deathYear].filter(Boolean).join(' – ')}</p>
@@ -392,23 +397,8 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
         )}
       </dialog>
       {/* ── Page header ─────────────────────────────────────── */}
-      <div style={{ padding: '28px 32px 16px' }}>
-        <h1 style={{
-          fontFamily: 'var(--font-serif, Georgia, serif)',
-          fontSize: 30,
-          fontWeight: 500,
-          letterSpacing: '-.02em',
-          color: '#1c1f1c',
-          margin: 0,
-          lineHeight: 1.2,
-        }}>
-          Arbre généalogique
-        </h1>
-        <p style={{ fontSize: 13.5, color: '#6c7064', margin: '6px 0 16px' }}>
-          Sélectionnez une personne pour découvrir sa fiche ou explorer sa branche.
-        </p>
-
-<details className="tree-settings"><summary>Rechercher et régler l’arbre</summary><PersonSearch onSelect={onFocus} />
+      <div className="tree-toolbar">
+        <details className="tree-settings"><summary>Rechercher et régler l’arbre</summary><PersonSearch onSelect={onFocus} />
 
         {/* Mode selector + generations selector */}
         <div style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
@@ -445,7 +435,7 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
             })}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="tree-depth-buttons" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{
               fontSize: 11,
               fontWeight: 700,
@@ -510,7 +500,7 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
           focusNode.birthYear && focusNode.deathYear ? `${focusNode.birthYear} – ${focusNode.deathYear}` : focusNode.birthYear ?? null,
         ].filter(Boolean).join(' · ');
         return (
-          <div style={{ padding: '0 32px 16px' }}>
+          <div className="tree-context" style={{ padding: '0 32px 16px' }}>
             {referenceMissing && (
               <p role="status" style={{
                 background: '#fbf3e2', border: '1px solid #e7d3a8', color: '#6b5426',
@@ -582,7 +572,7 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
               </div>
             </div>
             {/* Navigation breadcrumb trail */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
+            {trail.length > 1 && <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
               <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.1em', color: '#6c7064', textTransform: 'uppercase', flexShrink: 0 }}>
                 Navigation
               </span>
@@ -614,13 +604,13 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
                   </Fragment>
                 );
               })}
-            </div>
+            </div>}
           </div>
         );
       })()}
 
       {/* ── Tree area ────────────────────────────────────────── */}
-      <div style={{ flex: 1, padding: '0 32px 32px' }}>
+      <div className='tree-stage' style={{ flex: 1, padding: '0 32px 32px' }}>
         {!focusId && !loading && (
           <div style={{
             ...DOT_GRID,
@@ -719,6 +709,7 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
 
         {treeData && !loading && !error && (
           <div
+            className={view === 'vertical' ? 'vertical-canvas' : undefined}
             style={{
               ...DOT_GRID,
               borderRadius: 20,
@@ -741,7 +732,7 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
       </div>
 
       {/* ── Legend ───────────────────────────────────────────── */}
-      {treeData && !loading && !error && (
+      {view !== 'vertical' && treeData && !loading && !error && (
         <div style={{ padding: '0 32px 28px' }}>
           <Legend />
         </div>

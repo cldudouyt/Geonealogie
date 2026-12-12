@@ -59,18 +59,16 @@ function descendantLabel(gen: number): string {
   return `Descendants (G${gen})`;
 }
 
-function cardBorder(s: 'M' | 'F' | 'U', isCenter: boolean): React.CSSProperties {
-  if (isCenter) {
-    return { border: '1px solid #2f5142' };
-  }
-  if (s === 'M') return { border: '1px solid #d6e0ea', borderTop: '3px solid #5b7da3' };
-  if (s === 'F') return { border: '1px solid #ecd9d6', borderTop: '3px solid #b5736b' };
-  return { border: '1px solid #e7e0d0', borderTop: '3px solid #8a9a8a' };
-}
-
-function cardBg(isCenter: boolean): React.CSSProperties {
-  if (isCenter) return { background: 'linear-gradient(160deg,#1e3a2f,#15271f)' };
-  return { background: '#fff' };
+function MiniPortrait({ person }: { person: TreeNode }) {
+  const [failed, setFailed] = useState('');
+  const words = person.displayName.trim().split(/\s+/);
+  const initials = (words[0].slice(0, 1) + (words.length > 1 ? words[words.length-1][0] : '')).toUpperCase();
+  return <span aria-hidden="true" className="tree-portrait">
+    {person.photoUrl && failed !== person.photoUrl
+      // eslint-disable-next-line @next/next/no-img-element
+      ? <img alt="" src={person.photoUrl} loading="lazy" onError={() => setFailed(person.photoUrl!)} />
+      : initials}
+  </span>;
 }
 
 /* ── PersonCard ─────────────────────────────────────────────── */
@@ -92,9 +90,13 @@ function PersonCard({
   size?: CardSize;
 }) {
   const w = isCenter ? CARD_W_CENTRAL : CARD_W_NORMAL;
-  const s = person.sex ?? 'U';
+
+  // Keep the family name on small cards, while retaining the full accessible name.
+  const shortName = fluid && !isCenter
+    ? person.displayName.replace(/^(\S+)\s+.*?\s+(?=[\p{Lu}][\p{Lu}’' -]+$)/u, '$1 ')
+    : person.displayName;
   const nameColor = isCenter ? '#f4efe3' : '#1c1f1c';
-  const metaColor = isCenter ? '#9fb0a1' : '#8a8474';
+  const metaColor = isCenter ? '#e4ede6' : '#4d6058';
   const inlineAdopted = (fluid || !!size) && person.isAdopted && !isCenter;
 
   const meta = [
@@ -112,6 +114,7 @@ function PersonCard({
   return (
     <div
       ref={anchorRef}
+      className={`ancestor-card${isCenter ? ' root-card' : ''}${fluid ? ' fluid-card' : ''}`}
       role="button"
       tabIndex={0}
       aria-label={`Explorer ${person.displayName}`}
@@ -127,44 +130,12 @@ function PersonCard({
         borderRadius: 13,
         padding: size ? size.pad : fluid ? (isCenter ? '12px 14px' : '9px 10px') : isSibling ? 10 : 13,
         ...(size ? { display: 'flex', flexDirection: 'column', justifyContent: 'center', overflow: 'hidden' } : {}),
-        boxShadow: '0 4px 14px -10px rgba(0,0,0,.4)',
         cursor: 'pointer',
         flexShrink: 0,
         position: 'relative',
-        transition: 'box-shadow .15s, transform .15s',
-        opacity: isSibling ? 0.82 : 1,
-        ...cardBg(isCenter),
-        ...cardBorder(s, isCenter),
-      }}
-      onMouseEnter={e => {
-        (e.currentTarget as HTMLDivElement).style.boxShadow = '0 6px 20px -8px rgba(0,0,0,.35)';
-        (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-1px)';
-        (e.currentTarget as HTMLDivElement).style.opacity = '1';
-      }}
-      onMouseLeave={e => {
-        (e.currentTarget as HTMLDivElement).style.boxShadow = '0 4px 14px -10px rgba(0,0,0,.4)';
-        (e.currentTarget as HTMLDivElement).style.transform = '';
-        (e.currentTarget as HTMLDivElement).style.opacity = isSibling ? '0.82' : '1';
       }}
     >
-      {isCenter && (
-        <span style={{
-          position: 'absolute',
-          top: 8,
-          right: 8,
-          fontSize: 9,
-          fontWeight: 700,
-          letterSpacing: '.08em',
-          textTransform: 'uppercase',
-          background: 'rgba(201,168,106,.18)',
-          color: '#c9a86a',
-          borderRadius: 999,
-          padding: '2px 7px',
-          border: '1px solid rgba(201,168,106,.35)',
-        }}>
-          Focus
-        </span>
-      )}
+      <MiniPortrait person={person} />
       {person.isAdopted && !isCenter && !fluid && !size && (
         <span style={{
           position: 'absolute',
@@ -190,12 +161,12 @@ function PersonCard({
         margin: 0,
         lineHeight: 1.3,
         overflow: 'hidden',
-        paddingRight: isCenter ? 52 : 0,
+        fontFamily: "var(--font-serif)",
         ...(fluid || size
           ? { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere' }
           : { textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
       }}>
-        {renderName(person.displayName, isCenter)}
+        {renderName(shortName, isCenter)}
       </p>
 
       {(meta || inlineAdopted) && (
@@ -209,7 +180,7 @@ function PersonCard({
           whiteSpace: 'nowrap',
           display: fluid || size ? 'flex' : undefined,
           alignItems: 'center',
-          gap: 6,
+          flexWrap: 'wrap', justifyContent: 'center', gap: 4,
         }}>
           {meta}
           {inlineAdopted && (
@@ -246,6 +217,8 @@ function sortParents(parents: TreeNode[]): TreeNode[] {
 function firstName(displayName: string): string {
   return displayName.trim().split(/\s+/)[0] ?? displayName;
 }
+
+
 
 const SIDE_LABEL: React.CSSProperties = {
   fontSize: 10.5,
@@ -372,7 +345,7 @@ const TWO_COL: React.CSSProperties = {
 
 const MOBILE_LABEL: React.CSSProperties = { ...GEN_LABEL, margin: '6px 0 8px' };
 
-const LINE = '#cdbf9f';
+const LINE = '#497261';
 type Col = 'L' | 'C' | 'R';
 const COL_X: Record<Col, string> = {
   L: 'calc((100% - 10px) / 4)',
@@ -535,15 +508,13 @@ function OlderAncestors({
 function GrandparentBlock({ side, group, onNav }: { side: Side; group?: CoupleGroup; onNav: (id: string) => void }) {
   if (!group) return <div />;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-      <span style={{ ...SIDE_LABEL, fontSize: 9.5, letterSpacing: '.1em', padding: '3px 10px', alignSelf: 'center' }}>
-        {side === 'paternal' ? 'Côté paternel' : 'Côté maternel'}
-      </span>
-      <FamilyBox caption={`Parents de ${group.childName}`}>
+    <div className="grandpair" role="group" aria-label={side === 'paternal' ? 'Côté paternel' : 'Côté maternel'}>
+      <div style={{ ...TWO_COL, gridTemplateColumns: group.parents.length === 1 ? '1fr' : TWO_COL.gridTemplateColumns, alignItems: 'stretch' }}>
         {group.parents.map(p => (
           <PersonCard key={p.id} person={p} isCenter={false} fluid onClick={() => onNav(p.id)} />
         ))}
-      </FamilyBox>
+      </div>
+      <Branches from={group.parents.length === 1 ? ['C'] : ['L','R']} to={['C']} />
     </div>
   );
 }
@@ -579,11 +550,11 @@ function MobileTree({ family, onNav }: { family: FamilyView; onNav: (id: string)
   const hasOlder = olderPaternal.length > 0 || olderMaternal.length > 0;
   const hasParents = parents.length > 0;
   const parentCols: Col[] = [...(father ? ['L' as Col] : []), ...(mother ? ['R' as Col] : [])];
-  const grandDrops: Col[] = [...(grandPaternal && father ? ['L' as Col] : []), ...(grandMaternal && mother ? ['R' as Col] : [])];
+
   const focusFirst = firstName(focusNode.displayName);
 
   return (
-    <div style={{ padding: '18px 12px 22px', display: 'flex', flexDirection: 'column' }}>
+    <div className='mobile-pedigree' style={{ padding: '12px 0 22px', display: 'flex', flexDirection: 'column' }}>
       {hasOlder && (
         <div style={{ ...TWO_COL, marginBottom: 14 }}>
           <OlderAncestors side="paternal" levels={olderPaternal} open={open.paternal} onToggle={() => toggle('paternal')} onNav={onNav} />
@@ -593,19 +564,18 @@ function MobileTree({ family, onNav }: { family: FamilyView; onNav: (id: string)
 
       {(grandPaternal || grandMaternal) && (
         <>
-          <div style={MOBILE_LABEL}>{ancestorLabel(2)}</div>
-          <div style={TWO_COL}>
+          <div style={{ ...TWO_COL, alignItems: 'stretch' }}>
             <GrandparentBlock side="paternal" group={grandPaternal} onNav={onNav} />
             <GrandparentBlock side="maternal" group={grandMaternal} onNav={onNav} />
           </div>
-          {grandDrops.length > 0 && <Branches from={grandDrops} to={grandDrops} height={22} joined={false} />}
+
         </>
       )}
 
       {hasParents && (
         <>
           {!(grandPaternal || grandMaternal) && <div style={MOBILE_LABEL}>{ancestorLabel(1)}</div>}
-          <div style={TWO_COL}>
+          <div style={{ ...TWO_COL, alignItems: 'stretch' }}>
             {father ? <PersonCard person={father} isCenter={false} fluid onClick={() => onNav(father.id)} /> : <div />}
             {mother ? <PersonCard person={mother} isCenter={false} fluid onClick={() => onNav(mother.id)} /> : <div />}
             {otherParents.map(p => <PersonCard key={p.id} person={p} isCenter={false} fluid onClick={() => onNav(p.id)} />)}
@@ -652,14 +622,14 @@ function MobileTree({ family, onNav }: { family: FamilyView; onNav: (id: string)
 }
 
 /* ── Desktop pedigree ───────────────────────────────────────── */
-const FOCUS_SIZE: CardSize = { w: 208, h: 88, font: 14.5, meta: 11.5, pad: '12px 14px' };
-const KIN_SIZE: CardSize = { w: 180, h: 80, font: 13, meta: 11, pad: '10px 12px' };
+const FOCUS_SIZE: CardSize = { w: 208, h: 134, font: 16.5, meta: 12, pad: '7px 8px' };
+const KIN_SIZE: CardSize = { w: 180, h: 126, font: 15.0, meta: 12, pad: '7px 8px' };
 const GEN_SIZES: CardSize[] = [
   FOCUS_SIZE,
-  { w: 200, h: 84, font: 13.5, meta: 11.5, pad: '11px 13px' },
-  { w: 170, h: 80, font: 13, meta: 11, pad: '10px 12px' },
-  { w: 150, h: 76, font: 12.5, meta: 11, pad: '9px 11px' },
-  { w: 140, h: 74, font: 12, meta: 10.5, pad: '9px 10px' },
+  { w: 200, h: 130, font: 15.5, meta: 12, pad: '7px 8px' },
+  { w: 170, h: 126, font: 15.0, meta: 12, pad: '7px 8px' },
+  { w: 150, h: 122, font: 14.5, meta: 12, pad: '7px 8px' },
+  { w: 140, h: 120, font: 14.0, meta: 12, pad: '7px 8px' },
 ];
 const genSize = (gen: number) => GEN_SIZES[Math.min(gen, GEN_SIZES.length - 1)];
 

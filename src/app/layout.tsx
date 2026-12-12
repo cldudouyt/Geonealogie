@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Suspense } from 'react';
 import localFont from 'next/font/local';
 import './globals.css';
+import './folio.css';
 import { getSession } from '@/lib/session';
 import { SessionProvider } from '@/components/SessionContext';
 import AppShell from '@/components/AppShell';

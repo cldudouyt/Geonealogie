@@ -67,9 +67,9 @@ export default async function AlbumPage() {
       <div style={{ marginBottom: 32 }}>
         <h1 style={{
           fontFamily: 'var(--font-serif, Georgia, serif)',
-          fontSize: 28,
+          fontSize: 38,
           fontWeight: 600,
-          color: 'var(--ink-900, #1c1f1c)',
+          color: 'var(--green-700)',
           marginBottom: 6,
         }}>
           Album familial
@@ -169,7 +169,7 @@ function AvatarCard({ url, name, personId }: { url: string; name: string; person
         <img src={url} alt={name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} loading="lazy" />
       </div>
       <div style={{ padding: '8px 10px 10px' }}>
-        <p style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--ink-900, #1c1f1c)', margin: 0 }}>{name}</p>
+        <p style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--green-700)', margin: 0 }}>{name}</p>
         <p style={{ fontSize: 11, color: 'var(--ink-600, #9aa89b)', margin: '3px 0 0' }}>Photo de profil</p>
       </div>
     </a>
@@ -182,6 +182,7 @@ function DocCard({ doc, personId }: { doc: DocumentMeta; personId: string }) {
 
   return (
     <a
+      id={`photo-${doc.id}`}
       href={fileUrl}
       target="_blank"
       rel="noopener noreferrer"
@@ -200,7 +201,7 @@ function DocCard({ doc, personId }: { doc: DocumentMeta; personId: string }) {
         <img src={fileUrl} alt={caption} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} loading="lazy" />
       </div>
       <div style={{ padding: '8px 10px 10px' }}>
-        <p style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--ink-900, #1c1f1c)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <p style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--green-700)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {caption}
         </p>
         {doc.takenDate && (

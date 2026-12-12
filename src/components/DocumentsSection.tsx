@@ -40,6 +40,7 @@ export default function DocumentsSection({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [fileName, setFileName] = useState('');
+  const [isPhoto, setIsPhoto] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -66,6 +67,7 @@ export default function DocumentsSection({
             url: blob.url,
             originalName: file.name,
             title: titleRef.current?.value.trim() || undefined,
+            docType: isPhoto ? "photo" : undefined,
             mimeType: file.type,
             size: file.size,
           }),
@@ -82,6 +84,7 @@ export default function DocumentsSection({
       }
       formRef.current?.reset();
       setFileName('');
+      setIsPhoto(false);
     } catch {
       setError('Erreur lors du téléversement');
     } finally {
@@ -188,7 +191,7 @@ export default function DocumentsSection({
               accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.txt"
               required
               className="sr-only"
-              onChange={e => setFileName(e.target.files?.[0]?.name ?? '')}
+              onChange={e => { setFileName(e.target.files?.[0]?.name ?? ''); setIsPhoto(false); }}
             />
           </label>
 
@@ -197,7 +200,9 @@ export default function DocumentsSection({
             ref={titleRef}
             name="title"
             type="text"
-            placeholder="Titre (facultatif)"
+            required={isPhoto}
+            aria-label="Titre du document"
+            placeholder={isPhoto ? 'Titre de la photo' : 'Titre (facultatif)'}
             style={{
               width: '100%', padding: '12px 14px', fontSize: 14,
               background: '#fffdf9', color: '#1c1f1c',
@@ -205,6 +210,14 @@ export default function DocumentsSection({
               boxSizing: 'border-box',
             }}
           />
+
+          {/\.(jpg|jpeg|png|gif|webp)$/i.test(fileName) && (
+            <label className="flex items-center gap-3 text-sm">
+              <input type="checkbox" name="docType" value="photo" checked={isPhoto}
+                onChange={event => setIsPhoto(event.target.checked)} />
+              Proposer cette photo pour l’accueil familial
+            </label>
+          )}
 
           {/* Bouton envoi — pleine largeur, tap-friendly */}
           <button
