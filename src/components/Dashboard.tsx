@@ -1,4 +1,5 @@
 import { getAllPersons, getStore } from '@/lib/gedcom-store';
+import { ResearchBookmarks } from './ResearchBookmarks';
 import { PersonalJourney } from './PersonalJourney';
 import { loadOverrides } from '@/lib/overrides-store';
 import Link from 'next/link';
@@ -163,7 +164,7 @@ export default async function Dashboard() {
           Explorez l&apos;arbre de la famille Dudouyt — des percepteurs de la Manche aux Mercader de Barcelone et Santiago de Cuba.
         </p>
 
-        </div><PersonalJourney />
+        </div><PersonalJourney /><ResearchBookmarks />
         {/* Stats en colonnes */}
         <div className="dashboard-stats" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'stretch', gap: 0, paddingTop: '24px', borderTop: '1px solid var(--line)' }}>
           {[

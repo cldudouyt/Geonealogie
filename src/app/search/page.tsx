@@ -221,8 +221,8 @@ function ArchiveCard({
         {loading
           ? '…'
           : hits === null
-          ? '— résultats →'
-          : `${hits} résultat${hits !== 1 ? 's' : ''} →`}
+          ? 'Consulter le site →'
+          : `${hits} piste${hits !== 1 ? 's' : ''} trouvée${hits !== 1 ? 's' : ''} →`}
       </p>
     </a>
   );
@@ -312,6 +312,7 @@ function SearchForm({ initialParams }: { initialParams: string }) {
   const [showAdvanced, setShowAdvanced] = useState(['surname','place','occupation','sex','birthFrom','birthTo'].some(key => searchParams.has(key)));
   const [archiveHits, setArchiveHits] = useState<ArchiveHits>({});
   const [archiveLoading, setArchiveLoading] = useState(false);
+  const [archiveQuery, setArchiveQuery] = useState('');
   const limit = 20;
   const requestVersion = useRef(0);
   const archiveVersion = useRef(0);
@@ -323,14 +324,7 @@ function SearchForm({ initialParams }: { initialParams: string }) {
       setSearched(true);
       setSearchError(false);
 
-      const params = new URLSearchParams();
-      if (query) params.set('q', query);
-      if (surname) params.set('surname', surname);
-      if (place) params.set('place', place);
-      if (occupation) params.set('occupation', occupation);
-      if (sex) params.set('sex', sex);
-      if (birthFrom) params.set('birthFrom', birthFrom);
-      if (birthTo) params.set('birthTo', birthTo);
+      const params = new URLSearchParams(initialParams);
       params.set('page', String(pageNum));
       params.set('limit', String(limit));
 
@@ -351,7 +345,7 @@ function SearchForm({ initialParams }: { initialParams: string }) {
         if (version === requestVersion.current) setLoading(false);
       }
     },
-    [query, surname, place, occupation, sex, birthFrom, birthTo]
+    [initialParams]
   );
 
   const fetchArchiveHits = useCallback(async (q: string) => {
@@ -361,6 +355,7 @@ function SearchForm({ initialParams }: { initialParams: string }) {
       setArchiveLoading(false);
       return;
     }
+    setArchiveQuery(q.trim());
     setArchiveLoading(true);
     const hits: ArchiveHits = {};
     await Promise.all(
@@ -385,12 +380,13 @@ function SearchForm({ initialParams }: { initialParams: string }) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (birthFrom && birthTo && Number(birthFrom) > Number(birthTo)) return;
     const next = new URLSearchParams(initialParams);
     for (const [key, value] of Object.entries({ q: query.trim(), surname, place, occupation, sex, birthFrom, birthTo })) {
       if (value) next.set(key, value); else next.delete(key);
     }
     next.delete('page');
-    if (next.toString() === initialParams) { search(1); fetchArchiveHits(query); }
+    if (next.toString() === initialParams) { search(1); }
     else router.push(`/search${next.size ? '?' + next.toString() : ''}`, { scroll: false });
   };
 
@@ -420,7 +416,7 @@ function SearchForm({ initialParams }: { initialParams: string }) {
         setSearchError(true);
       })
       .finally(() => { if (version === requestVersion.current) setLoading(false); });
-    fetchArchiveHits(initialQ);
+
     // These refs are request counters, not DOM nodes: invalidate all in-flight responses.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     return () => { ++requestVersion.current; ++archiveVersion.current; };
@@ -428,6 +424,7 @@ function SearchForm({ initialParams }: { initialParams: string }) {
   }, []);
 
   const showArchives = true;
+  const invalidYears = !!(birthFrom && birthTo && Number(birthFrom) > Number(birthTo));
 
   return (
     <div style={{ minHeight: '100vh', background: '#f4f1ea' }}>
@@ -466,7 +463,8 @@ function SearchForm({ initialParams }: { initialParams: string }) {
             <div style={{ position: 'relative', flex: 1 }}>
               <svg style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9a9384" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
               <input
-                type="text"
+                type="search"
+                aria-label="Nom, prénom, lieu ou date"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Nom, prénom, lieu, date…"
@@ -476,12 +474,13 @@ function SearchForm({ initialParams }: { initialParams: string }) {
               />
             </div>
             <div className="search-bar-actions">
-              <Button type="submit" variant="primary" disabled={loading} style={{ height: 44, flex: 1 }}>
+              <Button type="submit" variant="primary" disabled={loading || invalidYears} style={{ height: 44, flex: 1 }}>
                 {loading ? 'Recherche…' : 'Rechercher'}
               </Button>
               <Button
                 type="button"
                 variant="secondary"
+                aria-expanded={showAdvanced}
                 onClick={() => setShowAdvanced(v => !v)}
                 style={{ height: 44 }}
                 icon={<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>}
@@ -491,6 +490,8 @@ function SearchForm({ initialParams }: { initialParams: string }) {
             </div>
           </div>
 
+          {invalidYears && <p role="alert">La première année doit précéder la dernière.</p>}
+          {initialParams && <p><Link href="/search">Réinitialiser la recherche</Link></p>}
           {/* Advanced filters — collapsible */}
           {showAdvanced && (
             <div className="search-filters-grid" style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid #f0ece2' }}>
@@ -520,9 +521,9 @@ function SearchForm({ initialParams }: { initialParams: string }) {
 
         {searched && (
           <section style={{ marginBottom: 32, animation: 'geo-fade .4s ease both' }}>
-            <p style={{ fontSize: 13, color: '#8a8474', margin: '0 0 12px' }}>
-              {total} résultat{total !== 1 ? 's' : ''}
-              {query ? ` pour « ${query} »` : ''}
+            <p role="status" aria-live="polite" style={{ fontSize: 13, color: '#8a8474', margin: '0 0 12px' }}>
+              {loading ? 'Recherche en cours…' : searchError ? 'Recherche indisponible' : `${total} résultat${total !== 1 ? 's' : ''}`}
+              {initialQ ? ` pour « ${initialQ} »` : ''}
             </p>
 
             {searchError && !loading ? (
@@ -553,7 +554,7 @@ function SearchForm({ initialParams }: { initialParams: string }) {
                   fontSize: 14,
                 }}
               >
-                Aucun résultat pour{query ? ` « ${query} »` : ' cette recherche'} — essayez un autre terme.
+                Aucun résultat pour{initialQ ? ` « ${initialQ} »` : ' cette recherche'} — essayez un autre terme.
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -647,17 +648,20 @@ function SearchForm({ initialParams }: { initialParams: string }) {
             >
               Archives externes
             </h2>
-            <div className="archives-grid">
+            <p>La recherche familiale reste interne. Lancez volontairement une recherche externe uniquement pour une personne historique : le terme sera transmis à ces services.</p>
+            <button type="button" className="secondary-action" disabled={!query.trim() || archiveLoading} onClick={() => fetchArchiveHits(query)}>Consulter les archives externes</button>
+            {archiveQuery && <p role="status">Archives pour « {archiveQuery} »</p>}
+            {archiveQuery && <div className="archives-grid" style={{ marginTop: 16 }}>
               {ARCHIVES.map((archive) => (
                 <ArchiveCard
                   key={archive.key}
                   archive={archive}
-                  query={query}
+                  query={archiveQuery}
                   hits={archiveHits[archive.key] ?? null}
                   loading={archiveLoading}
                 />
               ))}
-            </div>
+            </div>}
           </section>
         )}
       </main>
