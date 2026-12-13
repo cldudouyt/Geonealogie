@@ -1,5 +1,6 @@
 import { metzResearch } from './research-metz';
 import { alsaceResearch } from './research-alsace';
+import { webResearch } from './research-web';
 
 // Only historical records. Stable keys identify an individual proposed change, never an entire batch.
 type Ref = [title: string, url: string];
@@ -46,6 +47,7 @@ const caridad = {target:'66',name:'Caridad Eustacia María DEL RIO HERNANDEZ'};
 export const catalog: Proposal[] = [
   ...metzResearch.map(p=>({...p, batch:'metz'})),
   ...alsaceResearch.map(p=>({...p, batch:'alsace'})),
+  ...webResearch.map(p=>({...p, batch:'web'})),
   { key:'ledos-father', ...joseph, kind:'parent', given:'Eugène Laurent', surname:'LEDOS', sex:'M',
     detail:ledos, caution:normandy, refs:[military,index,wedding] },
   { key:'ledos-mother', ...joseph, kind:'parent', given:'Octavie', surname:'PIQUOT', sex:'F',

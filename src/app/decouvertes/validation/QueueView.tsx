@@ -10,6 +10,7 @@ const tabs = {pending:'À valider',blocked:'En attente',accepted:'Validées',dis
 const batches = [
   {id:'metz', title:'Metz, Francfort et Paris'},
   {id:'alsace', title:'Alsace et Worms'},
+  {id:'web', title:'Recherche en ligne · arbres publics'},
 ];
 const types = {parent:'Filiation',date:'Date',archive:'Document'};
 export default function QueueView(initial:Queue) {
