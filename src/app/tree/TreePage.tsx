@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, Fragment } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useSession } from '@/components/SessionContext';
 import { useReference } from '@/components/PersonalJourney';
 import type { TreeData, TreeNode } from '@/lib/types';
 import TreeVertical from '@/components/tree/TreeVertical';
@@ -221,6 +222,7 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
   const [missingIds, setMissingIds] = useState<string[]>([]);
   const homeCandidates = [...new Set([reference?.id, userPersonId, defaultFocusId].filter((id): id is string => Boolean(id)))];
   const homeId = homeCandidates.find(id => !missingIds.includes(id)) ?? defaultFocusId;
+  const { canEdit } = useSession();
   const focusId = explicitFocus ?? homeId;
   const referenceMissing = !explicitFocus && !!reference?.id && missingIds.includes(reference.id) && focusId !== reference.id;
   const viewParam = searchParams.get('view') as ViewMode | null;
@@ -571,6 +573,8 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
                 </Link>
               </div>
             </div>
+            {canEdit && <Link style={{display:'inline-flex',alignItems:'center',minHeight:44,color:'var(--green-700)',textDecoration:'underline'}}
+              href={'/decouvertes?root='+encodeURIComponent(focusId)}>Rechercher parmi ses ancêtres →</Link>}
             {/* Navigation breadcrumb trail */}
             {trail.length > 1 && <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
               <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.1em', color: '#6c7064', textTransform: 'uppercase', flexShrink: 0 }}>
