@@ -71,8 +71,8 @@ test('manual evidence appends, date conflicts are blocked, linked images only ap
   assert.ok(sources.some(s=>s.id===source.id));
   assert.ok(sources.some(s=>s.url?.includes('maisons-de-strasbourg')));
   assert.equal((await getStore()).persons.get('216')?.birthDateRaw,'15 JUL 1860');
-  await savePersonEdit('191',{deathDateRaw:'1898'},'QA');
-  await assert.rejects(decide('rosine-date','accept',(await researchQueue()).revision,'QA'));
+  await savePersonEdit('205',{birthDateRaw:'1797'},'QA');
+  await assert.rejects(decide('sabine-date','accept',(await researchQueue()).revision,'QA'));
   await decide('shop1933','accept',(await researchQueue()).revision,'QA');
   assert.ok((await loadOverrides()).persons['58'].sources?.some(s=>s.archive?.image?.startsWith('https://upload.wikimedia.org/')));
 });
@@ -112,4 +112,38 @@ test('Alsace records preserve disputed facts and unlock the Riedseltz date only 
   assert.ok(parent?.sources?.every(s=>s.confidence==='unverified'));
   assert.ok(state.persons['432'].sources?.some(s=>s.archive && s.url?.includes('1993601')));
   assert.ok(state.persons['579'].sources?.some(s=>s.archive && s.url?.includes('ub.uni-frankfurt.de')));
+});
+
+test('Metz evidence preserves conflicts and unlocks each ancestral branch separately',async()=>{
+  const q=await researchQueue();
+  const series=q.items.filter(p=>p.batch==='metz');
+  assert.equal(series.length,27);
+  assert.equal(series.filter(p=>p.status==='pending').length,11);
+  assert.equal(series.filter(p=>p.hold).length,7);
+  for(const key of ['rosine-date','samuel-1666','grotwohl-isaac','edel-1654','sibylle-1775']) {
+    await assert.rejects(decide(key,'accept',q.revision,'QA'));
+  }
+  await decide('salomon-grotwohl','accept',q.revision,'QA');
+  const next=await researchQueue();
+  assert.equal(next.items.find(p=>p.key==='grotwohl-isaac')?.status,'pending');
+  assert.equal(next.items.find(p=>p.key==='edel-1654')?.status,'blocked');
+  for(const key of ['edel-oppenheim','isaac-olry','michelette','fratche-1850','marc-beauvallon','david-nazareth','isaac-dictionnaire']) {
+    await decide(key,'accept',(await researchQueue()).revision,'QA');
+  }
+  const expanded=await researchQueue();
+  for(const p of series.filter(p=>p.status==='blocked'&&!p.hold)) {
+    assert.equal(expanded.items.find(item=>item.key===p.key)?.status,'pending',p.key);
+    await decide(p.key,'accept',(await researchQueue()).revision,'QA');
+  }
+  const graph=await getStore();
+  assert.equal(graph.persons.get('570')?.deathDateRaw,'11 JUL 1666');
+  assert.equal(graph.persons.get('research-salomon-grotwohl')?.deathDateRaw,'21 MAY 1607');
+  assert.equal(graph.childToParents.get('research-edel-oppenheim')?.length,2);
+  assert.equal(graph.childToParents.get('research-isaac-olry')?.length,2);
+  assert.equal(graph.childToParents.get('research-michelette')?.length,1);
+  assert.equal(graph.persons.get('516')?.deathDateRaw,'11 JAN 1850');
+  const {persons}=await loadOverrides();
+  assert.ok(persons['525'].sources?.some(s=>s.archive?.image?.startsWith('https://upload.wikimedia.org/')));
+  assert.ok(persons['774'].sources?.some(s=>s.archive && !s.archive.image && s.url?.includes('museedelaresistanceenligne')));
+  assert.ok(persons['574'].sources?.some(s=>s.archive && s.url?.includes('gallica.bnf.fr')));
 });

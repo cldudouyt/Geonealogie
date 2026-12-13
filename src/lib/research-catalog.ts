@@ -1,3 +1,4 @@
+import { metzResearch } from './research-metz';
 import { alsaceResearch } from './research-alsace';
 
 // Only historical records. Stable keys identify an individual proposed change, never an entire batch.
@@ -43,6 +44,7 @@ const museum: Ref = ['Bibliothèque des Arts décoratifs · DUDO 1–30','https:
 const caridad = {target:'66',name:'Caridad Eustacia María DEL RIO HERNANDEZ'};
 
 export const catalog: Proposal[] = [
+  ...metzResearch.map(p=>({...p, batch:'metz'})),
   ...alsaceResearch.map(p=>({...p, batch:'alsace'})),
   { key:'ledos-father', ...joseph, kind:'parent', given:'Eugène Laurent', surname:'LEDOS', sex:'M',
     detail:ledos, caution:normandy, refs:[military,index,wedding] },
@@ -97,8 +99,9 @@ export const catalog: Proposal[] = [
     detail:'L’inventaire après décès de Nanette Lévy nomme les quatre enfants d’Abraham Weill. Clotilde et Isidore ont les mêmes dates que dans l’arbre.',
     caution:'Transcription à comparer à l’original. Ne pas confondre Eugénie Weill et sa tante Eugénie Lévy.', refs:[inventory] },
   { key:'rosine-date', target:'191', name:'Rosine ARON', kind:'date', field:'deathDateRaw', from:'', to:'28 OCT 1899',
-    detail:'Les deux arbres retrouvent la naissance du 8 avril 1812, le mariage du 28 avril 1835 et le décès à Paris 10ᵉ.', caution:'Contrôler le registre parisien de 1899.',
-    refs:[geneanet('Sylvie Gavand · Rosine Aron','sylviegavand?lang=en&n=aron&oc=1&p=rosine'),geneanet('arielc1 · Rosine Aron','arielc1?lang=fr&n=aron&oc=2&p=rosine')] },
+    detail:'Sylvie Gavand et arielc1 situent le décès le 28 octobre 1899 à Paris 10ᵉ. Raphaël Schoemann indique le 29 pour la même épouse de Salomon Haguenauer, née le 8 avril 1812.',
+    caution:'Vérifier sur le registre parisien le jour du décès et celui de la déclaration.', hold:'Dates concurrentes, 28 ou 29 octobre 1899.',
+    refs:[geneanet('Sylvie Gavand · Rosine Aron','sylviegavand?lang=en&n=aron&oc=1&p=rosine'),geneanet('arielc1 · Rosine Aron','arielc1?lang=fr&n=aron&oc=2&p=rosine'),geneanet('Raphaël Schoemann · Rosine Aron','rschoemann?lang=en&n=aron&p=rosine')] },
   { key:'benjamin-date', target:'204', name:'Benjamin WEILL', kind:'date', field:'birthDateRaw', from:'1788', to:'1 APR 1788',
     detail:'Même épouse, même commune de naissance et même décès à Strasbourg le 22 juillet 1863.', caution:'Vérifier le jour dans une pièce originale de Wolfisheim.',
     refs:[geneanet('Jacques Libmann · Benjamin Wolff Weill','jlibmann?lang=en&n=weill&p=benjamin+wolff')] },

@@ -7,6 +7,10 @@ import type { Queue, Decision } from '@/lib/research-review';
 import ArchiveVisual from '@/components/ArchiveVisual';
 
 const tabs = {pending:'À valider',blocked:'En attente',accepted:'Validées',dismissed:'Écartées'};
+const batches = [
+  {id:'metz', title:'Metz, Francfort et Paris'},
+  {id:'alsace', title:'Alsace et Worms'},
+];
 const types = {parent:'Filiation',date:'Date',archive:'Document'};
 export default function QueueView(initial:Queue) {
   const [{items,revision},setQueue] = useState(initial);
@@ -16,8 +20,9 @@ export default function QueueView(initial:Queue) {
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
-  const alsace = useSearchParams().get('lot')==='alsace';
-  const selection = alsace ? items.filter(p=>p.batch==='alsace') : items;
+  const lot = useSearchParams().get('lot');
+  const batch = batches.find(b=>b.id===lot);
+  const selection = batch ? items.filter(p=>p.batch===batch.id) : items;
   const rows = selection.filter(p=>p.status===tab && (!kind || p.kind===kind));
   async function submit(p:Queue['items'][number],action:Decision) {
     setError(''); setMessage('');
@@ -36,8 +41,11 @@ export default function QueueView(initial:Queue) {
     <p className="folio-kicker">Recherche familiale · 13 décembre 2026</p>
     <h1>Propositions</h1>
     <p>Vérifie chaque changement avant de l’appliquer. Les références restent marquées « À vérifier » tant que les actes originaux n’ont pas été contrôlés.</p>
-    <p>{alsace ? <>Alsace et Worms · {selection.length} propositions · <Link href="/decouvertes/validation">Tout afficher</Link></> :
-      <Link href="/decouvertes/validation?lot=alsace">Voir les recherches sur l’Alsace et Worms →</Link>}</p>
+    <div className="ds-links">
+      {batch ? <><strong>{batch.title} · {selection.length} propositions</strong>
+        <Link href="/decouvertes/validation">Tout afficher</Link></> :
+        batches.map(b=><Link key={b.id} href={'/decouvertes/validation?lot='+b.id}>{b.title} · {items.filter(p=>p.batch===b.id).length} propositions →</Link>)}
+    </div>
     <nav aria-label="État des propositions">
       {(Object.keys(tabs) as (keyof typeof tabs)[]).map(t=><button key={t} aria-pressed={tab===t} disabled={busy}
         onClick={()=>{setTab(t);setKind('');setConfirmation('');setMessage('');setError('')}}>
