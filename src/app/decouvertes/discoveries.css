@@ -48,3 +48,14 @@
   .ds-fields :is(input,select) { flex-basis:100%; }
   .ds-fields .primary-action { justify-content:center; }
 }
+.ds-web-option { border-top:1px solid #b8c7bb; padding-top:12px; margin-top:14px; }
+.ds-web-option label { display:flex; align-items:center; gap:10px; font-weight:650; color:var(--green-700); cursor:pointer; }
+.ds-web-option input[type=checkbox] { margin:0; accent-color:var(--green-700); flex:none; width:20px; height:20px; padding:0; min-height:20px; }
+.ds-web-option p:not(:empty) { margin-top:6px; font-size:14px; }
+.ds-comparison { padding-top:12px; }
+.ds-sources { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; padding:0; list-style:none; }
+.ds-sources li { font-size:14px; padding:6px 10px; border-radius:6px; color:var(--green-700); background:var(--paper-tint); }
+.ds-sources .ds-failed { background:#f7e9dd; color:#874028; }
+.ds-comparison p,.ds-online p { margin:8px 0; }
+.ds-online { border-left-color:var(--clay); }
+.ds-suggestions { max-width:100%; overflow:auto; }

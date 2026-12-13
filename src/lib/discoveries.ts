@@ -7,9 +7,24 @@ export type Lead = {
   detail: string;
   links: { label: string; href: string }[];
   caution?: string;
+  source?: Provider;
+  parents?: string[];
+  previous?: boolean;
 };
 export type Review = 'kept' | 'dismissed' | 'later';
-export type Scan = { checked: string; leads: Lead[]; partial: boolean };
+export const providers = ['Wikidata', 'Open Archives', 'BnF'] as const;
+export type Provider = (typeof providers)[number];
+export type Scan = {
+  checked: string;
+  leads: Lead[];
+  partial: boolean;
+  sources?: { name: Provider; count:number; failed:boolean }[];
+};
+export type WebResult = {
+  text: string;
+  links: { label:string; href:string }[];
+  suggestions:string;
+};
 export type Notebook = { scans: Record<string, Scan>; reviews: Record<string, Review> };
 
 function parentIds(graph: Graph, id: string) {

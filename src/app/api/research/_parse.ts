@@ -48,7 +48,7 @@ export function parseBnfRecords(xml: string, limit = 3): BnfResult[] {
   let recMatch;
   while ((recMatch = recordRegex.exec(xml)) !== null) {
     const block = recMatch[1];
-    const urlMatch = block.match(/<dc:identifier>(http:\/\/catalogue\.bnf\.fr\/[^<]+)<\/dc:identifier>/);
+    const urlMatch = block.match(/<dc:identifier>(https?:\/\/catalogue\.bnf\.fr\/[^<]+)<\/dc:identifier>/);
     if (!urlMatch) continue;
     const url = decodeEntities(urlMatch[1].trim());
 
