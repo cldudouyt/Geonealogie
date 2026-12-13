@@ -76,3 +76,16 @@ test('manual evidence appends, date conflicts are blocked, linked images only ap
   await decide('shop1933','accept',(await researchQueue()).revision,'QA');
   assert.ok((await loadOverrides()).persons['58'].sources?.some(s=>s.archive?.image?.startsWith('https://upload.wikimedia.org/')));
 });
+
+test('conflicting birth date stays on hold and an archive with three citations is shown only once',async()=>{
+  const q = await researchQueue();
+  await assert.rejects(decide('pablo-date','accept',q.revision,'QA'));
+  await decide('dudouyt-film','accept',q.revision,'QA');
+  const film = (await loadOverrides()).persons['58'].sources!.filter(s=>s.reference.includes('Paris filmé par Charles'));
+  assert.equal(film.length,3);
+  assert.equal(film.filter(s=>s.archive).length,1);
+  for (const key of ['ledos-father','ledos-mother']) await decide(key,'accept',(await researchQueue()).revision,'QA');
+  const graph=await getStore();
+  assert.equal(graph.childToParents.get('135')?.length,2);
+  assert.equal(graph.persons.get('135')?.birthPlace,'Serquigny');
+});

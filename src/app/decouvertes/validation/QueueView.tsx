@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 import { reviewProposal } from './actions';
 import type { Queue, Decision } from '@/lib/research-review';
 import ArchiveVisual from '@/components/ArchiveVisual';
@@ -13,20 +13,20 @@ export default function QueueView(initial:Queue) {
   const [kind,setKind] = useState('');
   const [confirmation,setConfirmation] = useState('');
   const [message,setMessage] = useState('');
-  const [busy, start] = useTransition();
+  const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const rows = items.filter(p=>p.status===tab && (!kind || p.kind===kind));
-  function submit(p:Queue['items'][number],action:Decision) {
+  async function submit(p:Queue['items'][number],action:Decision) {
     setError(''); setMessage('');
-    start(async()=>{
-      try {
-        const response = await reviewProposal(p.key,action,revision);
-        if (!response.queue) { setError(response.error); return; }
-        setQueue(response.queue);
-        setMessage(p.name+' · '+(action==='accept' ? 'Modification appliquée avec ses sources.' : action==='reopen' ? 'Proposition rouverte.' : 'Proposition écartée. Arbre inchangé.'));
-        setConfirmation('');
-      } catch { setError('La réponse n’est pas arrivée. Recharge la page pour vérifier le résultat.'); }
-    });
+    setBusy(true);
+    try {
+      const response = await reviewProposal(p.key,action,revision);
+      if (!response.queue) { setError(response.error); return; }
+      setQueue(response.queue);
+      setMessage(p.name+' · '+(action==='accept' ? 'Modification appliquée avec ses sources.' : action==='reopen' ? 'Proposition rouverte.' : 'Proposition écartée. Arbre inchangé.'));
+      setConfirmation('');
+    } catch { setError('La réponse n’est pas arrivée. Recharge la page pour vérifier le résultat.'); }
+    finally { setBusy(false); }
   }
   return <main className="discover review-list">
     <Link href="/decouvertes">← Découvertes</Link>
