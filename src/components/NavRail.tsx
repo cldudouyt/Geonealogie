@@ -122,6 +122,7 @@ const NAV_GROUPS = [
     label: 'Contribuer',
     items: [
       { href: '/decouvertes', label: 'Découvertes', icon: <SearchIcon /> },
+      { href: '/decouvertes/validation', label: 'Propositions', icon: <InviteIcon />, adminOnly: true },
       { href: '/person/new', label: 'Ajouter un membre', icon: <PlusIcon /> },
     ],
   },
@@ -209,9 +210,9 @@ export default function NavRail() {
             }}>
               {group.label}
             </div>
-            {group.items.map((item) => {
-              const active = item.href === '/'
-                ? pathname === '/'
+            {group.items.filter(item => !('adminOnly' in item && item.adminOnly) || session.isAdmin).map((item) => {
+              const active = item.href === '/' || item.href === '/decouvertes'
+                ? pathname === item.href
                 : pathname === item.href || pathname.startsWith(item.href + '/');
               return (
                 <NavItem

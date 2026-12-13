@@ -59,7 +59,10 @@
 .ds-comparison p,.ds-online p { margin:8px 0; }
 .ds-online { border-left-color:var(--clay); }
 .ds-suggestions { max-width:100%; overflow:auto; }
-.review-open a{display:inline-block;padding:10px 0;text-decoration:underline;text-underline-offset:4px}
+.ds-title { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 18px; margin:16px 0 12px; }
+.discover .ds-proposals { display:flex; align-items:center; justify-content:center; gap:12px; min-height:48px; padding:10px 22px; background:var(--green-700); color:var(--paper-body); border-radius:10px; font-size:17px; }
+.ds-proposals:focus-visible { outline:3px solid var(--clay); outline-offset:3px; }
+@media(max-width:670px) { .ds-proposals { width:100%; } }
 .review-list{max-width:860px}
 .review-list h3{margin:8px 0 12px}
 .review-list .review-change{border-left:3px solid var(--green-600);background:var(--paper-tint);padding:10px 14px;margin-bottom:12px}
