@@ -3,33 +3,256 @@ import { getSession } from '@/lib/session';
 import { permits } from '@/lib/auth';
 import { loadOverrides } from '@/lib/overrides-store';
 import { getAllPersons, getStore } from '@/lib/gedcom-store';
-import { computeAnomalies, normalizeName, type Anomaly } from '@/lib/anomalies';
+import type { PersonRecord } from '@/lib/gedcom-store';
+import {
+  COMPLETION_KINDS,
+  computeAnomalies,
+  groupByPerson,
+  paginate,
+  searchAnomalies,
+  type Anomaly,
+  type AnomalyKind,
+} from '@/lib/anomalies';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
+import './anomalies.css';
 
 export const metadata = { title: 'Rapport d\'anomalies — Géonéalogie' };
 
-const ACCENT: Record<Anomaly['severity'], string> = {
-  err:  '#d98b82',
-  warn: '#e3c685',
-  info: '#d8d0bd',
-};
+const PAGE_SIZE = 25;
+const PREVIEW_SIZE = 10;
+const SEARCH_LIMIT = 30;
 
-const SEVERITY_TONE: Record<Anomaly['severity'], BadgeTone> = {
-  err:  'danger',
-  warn: 'warn',
-  info: 'neutral',
-};
+const SEVERITY_TONE: Record<Anomaly['severity'], BadgeTone> = { err: 'danger', warn: 'warn', info: 'neutral' };
+const BADGE_LABEL: Record<Anomaly['severity'], string> = { err: 'Erreur', warn: 'Attention', info: 'Info' };
 
-const BADGE_LABEL: Record<Anomaly['severity'], string> = {
-  err:  'Erreur',
-  warn: 'Attention',
-  info: 'Info',
-};
+type Scope = 'verify' | AnomalyKind;
+type PersonDetails = Pick<PersonRecord, 'birthYear' | 'deathYear' | 'birthPlace'>;
 
-export default async function AnomaliesPage({ searchParams }: { searchParams: Promise<{ severity?: string; q?: string }> }) {
-  const filters = await searchParams;
+interface Params {
+  type?: string;
+  q?: string;
+  page?: string;
+  severity?: string;
+}
+
+function href(next: { type?: string | null; q?: string; page?: number }) {
+  const params = new URLSearchParams();
+  if (next.type) params.set('type', next.type);
+  if (next.q) params.set('q', next.q);
+  if (next.page && next.page > 1) params.set('page', String(next.page));
+  const query = params.toString();
+  return '/anomalies' + (query ? `?${query}` : '');
+}
+
+function SearchForm({ scope, query }: { scope: Scope | null; query: string }) {
+  return (
+    <form className="an-search" action="/anomalies" role="search">
+      {scope && <input type="hidden" name="type" value={scope} />}
+      <label className="sr-only" htmlFor="an-q">Rechercher une personne</label>
+      <input id="an-q" name="q" type="search" defaultValue={query} placeholder="Rechercher une personne…" maxLength={100} />
+      <button className="secondary-action" type="submit">Rechercher</button>
+    </form>
+  );
+}
+
+function VerifyRow({ a, canEdit }: { a: Anomaly; canEdit: boolean }) {
+  return (
+    <li className={`an-row an-row--${a.severity}`}>
+      <Badge tone={SEVERITY_TONE[a.severity]} style={{ flexShrink: 0, marginTop: 1 }}>{BADGE_LABEL[a.severity]}</Badge>
+      <div className="an-body">
+        <Link className="an-name" href={`/person/${a.personId}`} prefetch={false}>{a.name}</Link>
+        <p className="an-msg">{a.message}</p>
+        <p className="an-actions">
+          {canEdit && <Link href={`/person/${a.personId}/edit`} prefetch={false}>Corriger la fiche</Link>}
+          <Link href={`/person/${a.personId}?tab=sources`} prefetch={false}>Vérifier les sources</Link>
+        </p>
+      </div>
+    </li>
+  );
+}
+
+function PersonRow({ a, kind, person, canEdit }: { a: Anomaly; kind: AnomalyKind; person?: PersonDetails; canEdit: boolean }) {
+  const years = [person?.birthYear, person?.deathYear].filter(Boolean).join(' – ');
+  const meta = [years, person?.birthPlace].filter(Boolean).join(' · ');
+  const action =
+    kind === 'no-source' && canEdit
+      ? { href: `/person/${a.personId}?tab=sources`, label: 'Ajouter une source' }
+      : canEdit
+        ? { href: `/person/${a.personId}/edit`, label: 'Compléter la fiche' }
+        : { href: `/person/${a.personId}`, label: 'Voir la fiche' };
+  return (
+    <li className="an-row an-row--plain">
+      <div className="an-body">
+        <Link className="an-name" href={`/person/${a.personId}`} prefetch={false}>{a.name}</Link>
+        {meta && <p className="an-meta">{meta}</p>}
+        {kind === 'homonym' && <p className="an-msg">{a.message}</p>}
+      </div>
+      <Link className="an-go" href={action.href} prefetch={false}>{action.label}</Link>
+    </li>
+  );
+}
+
+function Pager({ page, pages, hrefFor }: { page: number; pages: number; hrefFor: (page: number) => string }) {
+  if (pages <= 1) return null;
+  return (
+    <nav className="an-pager" aria-label="Pagination">
+      {page > 1 ? <Link href={hrefFor(page - 1)} prefetch={false}>← Précédent</Link> : <span aria-disabled="true">← Précédent</span>}
+      <span>Page {page} sur {pages}</span>
+      {page < pages ? <Link href={hrefFor(page + 1)} prefetch={false}>Suivant →</Link> : <span aria-disabled="true">Suivant →</span>}
+    </nav>
+  );
+}
+
+function SummaryView({
+  toVerify,
+  counts,
+  homonymGroups,
+  canEdit,
+}: {
+  toVerify: Anomaly[];
+  counts: Map<AnomalyKind, number>;
+  homonymGroups: number;
+  canEdit: boolean;
+}) {
+  const categories = COMPLETION_KINDS.filter(c => (counts.get(c.kind) ?? 0) > 0);
+  return (
+    <>
+      <section className="an-section" aria-labelledby="an-verify">
+        <h2 id="an-verify">À vérifier maintenant <span className="an-count">{toVerify.length}</span></h2>
+        {toVerify.length === 0 ? (
+          <p className="an-empty">Aucune incohérence détectée dans les dates et les liens de parenté.</p>
+        ) : (
+          <>
+            <ul className="an-list">
+              {toVerify.slice(0, PREVIEW_SIZE).map(a => <VerifyRow key={a.id} a={a} canEdit={canEdit} />)}
+            </ul>
+            {toVerify.length > PREVIEW_SIZE && (
+              <p className="an-more"><Link href={href({ type: 'verify' })}>Voir les {toVerify.length} points →</Link></p>
+            )}
+          </>
+        )}
+      </section>
+
+      <section className="an-section" aria-labelledby="an-complete">
+        <h2 id="an-complete">À compléter</h2>
+        <p className="an-lead">Informations manquantes, à renseigner au fil de vos recherches. Ce ne sont pas des erreurs.</p>
+        {categories.length === 0 ? (
+          <p className="an-empty">Rien à compléter pour le moment.</p>
+        ) : (
+          <ul className="an-list">
+            {categories.map(c => (
+              <li key={c.kind}>
+                <Link className="an-cat" href={href({ type: c.kind })} prefetch={false}>
+                  <span className="an-cat-text">
+                    <span className="an-cat-label">{c.label}</span>
+                    <span className="an-cat-hint">
+                      {c.hint}{c.kind === 'homonym' && homonymGroups > 0 ? ` (${homonymGroups} groupes)` : ''}
+                    </span>
+                  </span>
+                  <span className="an-cat-count">{counts.get(c.kind)}</span>
+                  <span className="an-cat-arrow" aria-hidden="true">›</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}
+
+function ScopeView({
+  scope,
+  query,
+  page,
+  pool,
+  personById,
+  canEdit,
+  isAdmin,
+}: {
+  scope: Scope;
+  query: string;
+  page: number;
+  pool: Anomaly[];
+  personById: Map<string, PersonDetails>;
+  canEdit: boolean;
+  isAdmin: boolean;
+}) {
+  const meta =
+    scope === 'verify'
+      ? { label: 'À vérifier maintenant', hint: 'Dates incohérentes ou peu probables, estimations à confirmer.' }
+      : COMPLETION_KINDS.find(c => c.kind === scope)!;
+  const results = paginate(searchAnomalies(pool, query), page, PAGE_SIZE);
+  return (
+    <section className="an-view" aria-labelledby="an-title">
+      <p className="an-back"><Link href={href({})}>← Retour au résumé</Link></p>
+      <h2 id="an-title">{meta.label}</h2>
+      <p className="an-lead">{meta.hint}</p>
+      {scope === 'homonym' && isAdmin && <p className="an-more"><Link href="/doublons">Examiner les doublons possibles →</Link></p>}
+      <p className="an-total">
+        {results.total} {results.total > 1 ? 'résultats' : 'résultat'}
+        {query && <> pour « {query} » · <Link href={href({ type: scope })}>Effacer la recherche</Link></>}
+      </p>
+      {results.total === 0 ? (
+        <p className="an-empty">Aucun résultat.</p>
+      ) : (
+        <ul className="an-list">
+          {results.items.map(a =>
+            scope === 'verify'
+              ? <VerifyRow key={a.id} a={a} canEdit={canEdit} />
+              : <PersonRow key={a.id} a={a} kind={scope} person={personById.get(a.personId)} canEdit={canEdit} />,
+          )}
+        </ul>
+      )}
+      <Pager page={results.page} pages={results.pages} hrefFor={p => href({ type: scope, q: query, page: p })} />
+    </section>
+  );
+}
+
+function SearchView({ query, anomalies, canEdit }: { query: string; anomalies: Anomaly[]; canEdit: boolean }) {
+  const groups = groupByPerson(searchAnomalies(anomalies, query));
+  return (
+    <section className="an-view" aria-labelledby="an-title">
+      <p className="an-back"><Link href={href({})}>← Retour au résumé</Link></p>
+      <h2 id="an-title">Résultats pour « {query} »</h2>
+      {groups.length === 0 ? (
+        <p className="an-empty">Aucune personne ne correspond, ou aucun point à signaler pour elle.</p>
+      ) : (
+        <>
+          <ul className="an-list">
+            {groups.slice(0, SEARCH_LIMIT).map(g => (
+              <li key={g.personId} className="an-row an-row--plain">
+                <div className="an-body">
+                  <Link className="an-name" href={`/person/${g.personId}`} prefetch={false}>{g.name}</Link>
+                  <ul className="an-points">
+                    {g.items.map(a => (
+                      <li key={a.id}>
+                        <Badge tone={SEVERITY_TONE[a.severity]} style={{ flexShrink: 0 }}>{BADGE_LABEL[a.severity]}</Badge>
+                        <span>{a.message}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <Link className="an-go" href={canEdit ? `/person/${g.personId}/edit` : `/person/${g.personId}`} prefetch={false}>
+                  {canEdit ? 'Corriger la fiche' : 'Voir la fiche'}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {groups.length > SEARCH_LIMIT && (
+            <p className="an-total">Seules les {SEARCH_LIMIT} premières personnes sur {groups.length} sont affichées : précisez la recherche.</p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+export default async function AnomaliesPage({ searchParams }: { searchParams: Promise<Params> }) {
+  const params = await searchParams;
   const session = await getSession();
-  const canEdit = session && permits(session.role, 'contributor');
+  const canEdit = Boolean(session && permits(session.role, 'contributor'));
+  const isAdmin = session?.role === 'admin';
   const overrides = await loadOverrides();
   const persons = await getAllPersons();
   const store = await getStore();
@@ -42,163 +265,41 @@ export default async function AnomaliesPage({ searchParams }: { searchParams: Pr
     currentYear: new Date().getFullYear(),
   });
 
-  const errors = anomalies.filter(a => a.severity === 'err');
-  const warnings = anomalies.filter(a => a.severity === 'warn');
-  const infos = anomalies.filter(a => a.severity === 'info');
+  const query = (params.q ?? '').trim().slice(0, 100);
+  const requested = params.type ?? (params.severity === 'err' || params.severity === 'warn' ? 'verify' : '');
+  const scope: Scope | null = requested === 'verify' ? 'verify' : COMPLETION_KINDS.find(c => c.kind === requested)?.kind ?? null;
+  const page = parseInt(params.page ?? '1', 10);
 
-  const visible = anomalies.filter(a => (!filters.severity || a.severity === filters.severity) && (!filters.q || normalizeName(a.name).includes(normalizeName(filters.q))));
-  const statsCards = [
-    { label: 'Erreurs',        count: errors.length,   color: '#c0392b' },
-    { label: 'Avertissements', count: warnings.length, color: '#b8860b' },
-    { label: 'Informations',   count: infos.length,    color: '#8a8474' },
-    { label: 'Homonymes',      count: homonymGroups,   color: '#b07d57' },
-  ];
+  const toVerify = anomalies.filter(a => a.severity !== 'info');
+  const counts = new Map<AnomalyKind, number>();
+  for (const a of anomalies) counts.set(a.kind, (counts.get(a.kind) ?? 0) + 1);
+  const personById = new Map<string, PersonDetails>(persons.map(p => [p.id, p]));
 
   return (
-    <div className="min-h-full" style={{ background: '#f4f1ea' }}>
-      <main className="mx-auto px-6 py-10" style={{ maxWidth: 820 }}>
-
-        {/* En-tête */}
-        <div className="mb-7">
-          <h1
-            style={{
-              fontFamily: 'var(--font-serif)',
-              fontSize: 30,
-              fontWeight: 500,
-              letterSpacing: '-0.02em',
-              color: '#1c1f1c',
-              margin: 0,
-              lineHeight: 1.2,
-            }}
-          >
-            À vérifier
-          </h1>
-          <p style={{ fontSize: 13.5, color: '#8a8474', marginTop: 6, marginBottom: 0 }}>
-            Points à vérifier dans les données : une alerte ne prouve pas une erreur.
-          </p>
-        </div>
-
-        <form className="action-row" action="/anomalies"><label>Personne <input name="q" defaultValue={filters.q} /></label><label>Priorité <select name="severity" defaultValue={filters.severity || ''}><option value="">Toutes</option><option value="err">Erreurs</option><option value="warn">À confirmer</option><option value="info">À compléter</option></select></label><button className="secondary-action">Filtrer</button>{session?.role === 'admin' && <Link href="/doublons">Examiner les doublons possibles</Link>}</form><p>{visible.length} point(s) correspondent aux filtres.</p>
-        {/* Grille de stats */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
-            gap: 14,
-            marginBottom: 26,
-          }}
-        >
-          {statsCards.map(({ label, count, color }) => (
-            <div
-              key={label}
-              style={{
-                background: '#fffdf9',
-                border: '1px solid #e7e0d0',
-                borderRadius: 16,
-                padding: 18,
-                textAlign: 'center',
-              }}
-            >
-              <p
-                style={{
-                  fontFamily: 'var(--font-serif)',
-                  fontSize: 30,
-                  fontWeight: 500,
-                  color,
-                  margin: 0,
-                  lineHeight: 1,
-                }}
-              >
-                {count}
-              </p>
-              <p
-                style={{
-                  fontSize: 12,
-                  color: '#8a8474',
-                  marginTop: 6,
-                  marginBottom: 0,
-                }}
-              >
-                {label}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        {visible.length > 150 && <p>Les 150 premiers points sont affichés. Filtrez par personne ou priorité pour préciser la liste.</p>}
-        {/* Liste des anomalies */}
-        {visible.length === 0 ? (
-          <div
-            style={{
-              background: '#fffdf9',
-              border: '1px solid #e9e2d2',
-              borderRadius: 16,
-              padding: '48px 24px',
-              textAlign: 'center',
-              color: '#8a8474',
-              fontSize: 14,
-            }}
-          >
-            Aucune anomalie détectée.
-          </div>
-        ) : (
-          <div
-            style={{
-              background: '#fffdf9',
-              border: '1px solid #e9e2d2',
-              borderRadius: 16,
-              overflow: 'hidden',
-            }}
-          >
-            {visible.slice(0, 150).map((a, i) => (
-              <div
-                key={a.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 13,
-                  padding: '13px 18px',
-                  borderBottom: i < anomalies.length - 1 ? '1px solid #f1ebdd' : 'none',
-                  borderLeft: `4px solid ${ACCENT[a.severity]}`,
-                }}
-              >
-                {/* Badge sévérité */}
-                <Badge tone={SEVERITY_TONE[a.severity]} style={{ flexShrink: 0, marginTop: 1 }}>
-                  {BADGE_LABEL[a.severity]}
-                </Badge>
-
-                {/* Contenu */}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <Link
-                    href={`/person/${a.personId}?highlight=anomaly`}
-                    style={{
-                      fontSize: 14,
-                      fontWeight: 700,
-                      color: '#1c1f1c',
-                      textDecoration: 'none',
-                      transition: 'color 0.15s',
-                    }}
-                    className="anomaly-name"
-                  >
-                    {a.name}
-                  </Link>
-                  <p
-                    style={{
-                      fontSize: 12.5,
-                      color: '#7c7666',
-                      margin: '2px 0 0',
-                    }}
-                  >
-                    {a.message}
-                  </p>{canEdit && <><Link href={`/person/${a.personId}/edit`}>Corriger la fiche</Link>{' · '}</>}<Link href={`/person/${a.personId}?tab=sources`}>Vérifier les sources</Link>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </main>
-
-      <style>{`.anomaly-name:hover { color: #2f5142 !important; }`}</style>
-    </div>
+    <main className="content-page">
+      <header>
+        <h1>À vérifier</h1>
+        <p className="an-lead">
+          Incohérences détectées dans les données et informations à compléter. Une alerte ne prouve pas une erreur :
+          vérifiez dans les sources avant de corriger.
+        </p>
+      </header>
+      <SearchForm scope={scope} query={query} />
+      {scope ? (
+        <ScopeView
+          scope={scope}
+          query={query}
+          page={page}
+          pool={scope === 'verify' ? toVerify : anomalies.filter(a => a.kind === scope)}
+          personById={personById}
+          canEdit={canEdit}
+          isAdmin={isAdmin}
+        />
+      ) : query ? (
+        <SearchView query={query} anomalies={anomalies} canEdit={canEdit} />
+      ) : (
+        <SummaryView toVerify={toVerify} counts={counts} homonymGroups={homonymGroups} canEdit={canEdit} />
+      )}
+    </main>
   );
 }

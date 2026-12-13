@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeAnomalies, type AnomalyPerson } from '../src/lib/anomalies';
+import { COMPLETION_KINDS, computeAnomalies, groupByPerson, paginate, searchAnomalies, type AnomalyPerson } from '../src/lib/anomalies';
 
 const YEAR = 2026;
 
@@ -96,4 +96,66 @@ test('errors sort before warnings, which sort before information', () => {
 test('sources are reported only when missing', () => {
   assert.equal(messages(run([person('1')], {}, true), 'Aucune source').length, 0);
   assert.equal(messages(run([person('1')], {}, false), 'Aucune source').length, 1);
+});
+
+test('every point carries a kind that matches its severity, and completion kinds are all informational', () => {
+  const result = run([
+    person('1', { birthYear: '1900', birthDateRaw: '1900', deathYear: '1890', deathDateRaw: '1890' }),
+    person('2', { birthYear: undefined, birthDateRaw: undefined, birthPlace: undefined }),
+  ], {}, false);
+  const kinds = new Set(result.anomalies.map(a => a.kind));
+  assert.ok(kinds.has('death-before-birth') && kinds.has('no-birth-date') && kinds.has('no-birth-place') && kinds.has('no-source') && kinds.has('no-parents'));
+  assert.ok(result.anomalies.filter(a => a.kind === 'death-before-birth').every(a => a.severity === 'err'));
+  for (const { kind } of COMPLETION_KINDS) {
+    const sample = result.anomalies.find(a => a.kind === kind);
+    if (sample) assert.equal(sample.severity, 'info', kind);
+  }
+});
+
+test('points are ordered by surname, not by first given name', () => {
+  const result = run([
+    person('1', { displayName: 'Zoé ABEL', givenNames: 'Zoé', surname: 'ABEL' }),
+    person('2', { displayName: 'Alain ZOLA', givenNames: 'Alain', surname: 'ZOLA' }),
+  ], {}, false);
+  const sourceItems = result.anomalies.filter(a => a.kind === 'no-source');
+  assert.deepEqual(sourceItems.map(a => a.name), ['Zoé ABEL', 'Alain ZOLA']);
+});
+
+test('search matches every word, ignoring case and accents, in any order', () => {
+  const result = run([
+    person('1', { displayName: 'Jack Gaston Emile HOUDET', givenNames: 'Jack Gaston Emile', surname: 'HOUDET' }),
+    person('2', { displayName: 'Élodie DUPONT', givenNames: 'Élodie', surname: 'DUPONT' }),
+  ], {}, false);
+  assert.deepEqual([...new Set(searchAnomalies(result.anomalies, 'jack houdet').map(a => a.personId))], ['1']);
+  assert.deepEqual([...new Set(searchAnomalies(result.anomalies, 'ELODIE').map(a => a.personId))], ['2']);
+  assert.equal(searchAnomalies(result.anomalies, 'inconnu').length, 0);
+  assert.equal(searchAnomalies(result.anomalies, '   ').length, result.anomalies.length);
+});
+
+test('points are grouped by person in order of appearance', () => {
+  const result = run([person('1'), person('2')], {}, false);
+  const groups = groupByPerson(result.anomalies);
+  assert.deepEqual(groups.map(g => g.personId), ['1', '2']);
+  assert.ok(groups.every(g => g.items.every(a => a.personId === g.personId)));
+  assert.equal(groups.reduce((n, g) => n + g.items.length, 0), result.anomalies.length);
+});
+
+test('pagination clamps invalid pages and reports totals', () => {
+  const items = Array.from({ length: 52 }, (_, i) => i);
+  assert.deepEqual(paginate(items, 1, 25).items.length, 25);
+  assert.equal(paginate(items, 3, 25).items.length, 2);
+  assert.equal(paginate(items, 99, 25).page, 3);
+  assert.equal(paginate(items, 0, 25).page, 1);
+  assert.equal(paginate(items, Number.NaN, 25).page, 1);
+  assert.deepEqual({ ...paginate([], 5, 25), items: [] }, { items: [], page: 1, pages: 1, total: 0 });
+  assert.equal(paginate(items, 2, 25).pages, 3);
+});
+
+test('people with an unknown surname are listed after the others', () => {
+  const result = run([
+    person('1', { displayName: 'Aline ?', givenNames: 'Aline', surname: '?' }),
+    person('2', { displayName: 'Marie ??', givenNames: 'Marie', surname: '??' }),
+    person('3', { displayName: 'Paul ZOLA', givenNames: 'Paul', surname: 'ZOLA' }),
+  ], {}, false);
+  assert.deepEqual(result.anomalies.filter(a => a.kind === 'no-source').map(a => a.name), ['Paul ZOLA', 'Aline ?', 'Marie ??']);
 });

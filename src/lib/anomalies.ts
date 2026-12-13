@@ -2,13 +2,62 @@ import type { PersonRecord } from './gedcom-store';
 
 export type AnomalySeverity = 'err' | 'warn' | 'info';
 
+export type AnomalyKind =
+  | 'death-before-birth'
+  | 'future-birth'
+  | 'age-at-death'
+  | 'born-before-parent'
+  | 'parent-too-close'
+  | 'parent-too-old'
+  | 'estimated-birth'
+  | 'spouse-gap'
+  | 'homonym'
+  | 'no-source'
+  | 'no-birth-place'
+  | 'no-parents'
+  | 'no-death-date'
+  | 'no-birth-date';
+
+const SEVERITY: Record<AnomalyKind, AnomalySeverity> = {
+  'death-before-birth': 'err',
+  'future-birth': 'err',
+  'age-at-death': 'err',
+  'born-before-parent': 'err',
+  'parent-too-close': 'err',
+  'parent-too-old': 'warn',
+  'estimated-birth': 'warn',
+  'spouse-gap': 'warn',
+  homonym: 'info',
+  'no-source': 'info',
+  'no-birth-place': 'info',
+  'no-parents': 'info',
+  'no-death-date': 'info',
+  'no-birth-date': 'info',
+};
+
 export interface Anomaly {
   id: string;
   personId: string;
   name: string;
+  kind: AnomalyKind;
   severity: AnomalySeverity;
   message: string;
 }
+
+export interface CompletionKind {
+  kind: AnomalyKind;
+  label: string;
+  hint: string;
+}
+
+export const COMPLETION_KINDS: readonly CompletionKind[] = [
+  { kind: 'no-source', label: 'Sans source', hint: 'Ajouter une référence (acte, registre, témoignage) dans l’onglet Sources de la fiche.' },
+  { kind: 'no-birth-place', label: 'Sans lieu de naissance', hint: 'Renseigner la commune de naissance.' },
+  { kind: 'no-parents', label: 'Sans parents connus', hint: 'Extrémités de l’arbre : autant de pistes pour vos recherches d’ancêtres.' },
+  { kind: 'no-death-date', label: 'Sans date de décès', hint: 'Personnes nées il y a plus de 30 ans dont le décès n’est pas renseigné.' },
+  { kind: 'no-birth-date', label: 'Sans date de naissance', hint: 'Renseigner au moins l’année, même estimée.' },
+  { kind: 'homonym', label: 'Homonymes', hint: 'Même prénom et même nom : vérifier qu’il ne s’agit pas de doublons.' },
+];
 
 export type AnomalyPerson = Pick<
   PersonRecord,
@@ -34,8 +83,8 @@ export function computeAnomalies(input: AnomalyInput): { anomalies: Anomaly[]; h
   const { persons, personsById, childToParents, spouseRelations, hasSources, currentYear } = input;
   const anomalies: Anomaly[] = [];
   let uid = 0;
-  const push = (personId: string, name: string, severity: AnomalySeverity, message: string) => {
-    anomalies.push({ id: String(uid++), personId, name, severity, message });
+  const push = (p: AnomalyPerson, kind: AnomalyKind, message: string) => {
+    anomalies.push({ id: String(uid++), personId: p.id, name: p.displayName, kind, severity: SEVERITY[kind], message });
   };
 
   const nameGroups = new Map<string, AnomalyPerson[]>();
@@ -59,26 +108,26 @@ export function computeAnomalies(input: AnomalyInput): { anomalies: Anomaly[]; h
       if (!others.length) continue;
       flagged = true;
       const label = others.map(o => o.displayName + (o.birthYear ? ` (${o.birthYear})` : '')).join(', ');
-      push(p.id, p.displayName, 'info', `Homonyme de : ${label}`);
+      push(p, 'homonym', `Homonyme de : ${label}`);
     }
     if (flagged) homonymGroups++;
   }
 
   for (const p of persons) {
-    if (!hasSources(p.id)) push(p.id, p.displayName, 'info', 'Aucune source structurée enregistrée : ajouter une référence dans Sources.');
+    if (!hasSources(p.id)) push(p, 'no-source', 'Aucune source structurée enregistrée : ajouter une référence dans Sources.');
     const birthY = p.birthYear ? parseInt(p.birthYear) : null;
     const deathY = p.deathYear ? parseInt(p.deathYear) : null;
 
     if (birthY && deathY && deathY < birthY) {
-      push(p.id, p.displayName, 'err', `Décès (${deathY}) avant la naissance (${birthY})`);
+      push(p, 'death-before-birth', `Décès (${deathY}) avant la naissance (${birthY})`);
     }
 
     if (birthY && birthY > currentYear) {
-      push(p.id, p.displayName, 'err', `Naissance dans le futur : ${birthY}`);
+      push(p, 'future-birth', `Naissance dans le futur : ${birthY}`);
     }
 
     if (birthY && deathY && deathY - birthY > 120) {
-      push(p.id, p.displayName, 'err', `Âge au décès anormalement élevé : ${deathY - birthY} ans`);
+      push(p, 'age-at-death', `Âge au décès anormalement élevé : ${deathY - birthY} ans`);
     }
 
     if (birthY) {
@@ -89,17 +138,17 @@ export function computeAnomalies(input: AnomalyInput): { anomalies: Anomaly[]; h
         if (!parentBirthY) continue;
         const gap = birthY - parentBirthY;
         if (gap < 0) {
-          push(p.id, p.displayName, 'err', `Né(e) avant son parent ${parent.displayName} (${parentBirthY})`);
+          push(p, 'born-before-parent', `Né(e) avant son parent ${parent.displayName} (${parentBirthY})`);
         } else if (gap < 10) {
-          push(p.id, p.displayName, 'err', `Seulement ${gap} an${gap !== 1 ? 's' : ''} de différence avec le parent ${parent.displayName}`);
+          push(p, 'parent-too-close', `Seulement ${gap} an${gap !== 1 ? 's' : ''} de différence avec le parent ${parent.displayName}`);
         } else if (gap > 80) {
-          push(p.id, p.displayName, 'warn', `Parent ${parent.displayName} avait ${gap} ans à la naissance (peu probable)`);
+          push(p, 'parent-too-old', `Parent ${parent.displayName} avait ${gap} ans à la naissance (peu probable)`);
         }
       }
     }
 
     if (p.birthDateRaw && /^(ABT|EST|CAL|BEF|AFT)\b/i.test(p.birthDateRaw.trim())) {
-      push(p.id, p.displayName, 'warn', `Date de naissance estimée : ${p.birthDateRaw}`);
+      push(p, 'estimated-birth', `Date de naissance estimée : ${p.birthDateRaw}`);
     }
 
     if (birthY) {
@@ -109,36 +158,76 @@ export function computeAnomalies(input: AnomalyInput): { anomalies: Anomaly[]; h
         const spouseBirthY = parseInt(spouse.birthYear);
         const gap = Math.abs(birthY - spouseBirthY);
         if (gap > 50 && p.id < rel.spouseId) {
-          push(p.id, p.displayName, 'warn', `Écart de ${gap} ans avec le conjoint ${spouse.displayName} (${spouseBirthY})`);
+          push(p, 'spouse-gap', `Écart de ${gap} ans avec le conjoint ${spouse.displayName} (${spouseBirthY})`);
         }
       }
     }
 
     if (!p.birthDateRaw && !p.birthYear) {
-      push(p.id, p.displayName, 'info', 'Aucune date de naissance renseignée');
+      push(p, 'no-birth-date', 'Aucune date de naissance renseignée');
     }
 
     if (!p.birthPlace && !p.birthPlaceFull) {
-      push(p.id, p.displayName, 'info', 'Lieu de naissance inconnu');
+      push(p, 'no-birth-place', 'Lieu de naissance inconnu');
     }
 
     if (!p.deathYear && !p.deathDateRaw && birthY && currentYear - birthY > 30) {
       const age = currentYear - birthY;
       push(
-        p.id,
-        p.displayName,
-        'info',
+        p,
+        'no-death-date',
         age > 110 ? `Aucune date de décès — né(e) il y a ${age} ans, certainement décédé(e)` : 'Aucune date de décès — statut inconnu',
       );
     }
 
     if (!(childToParents.get(p.id) ?? []).length) {
-      push(p.id, p.displayName, 'info', "Aucun parent connu dans l'arbre");
+      push(p, 'no-parents', "Aucun parent connu dans l'arbre");
     }
   }
 
+  const sortKey = new Map(
+    persons.map(p => {
+      const surname = normalizeName(p.surname);
+      const unknown = /^[\s?!.*_-]*$/.test(surname);
+      return [p.id, `${unknown ? 1 : 0} ${surname} ${normalizeName(p.givenNames)}`] as const;
+    }),
+  );
   anomalies.sort(
-    (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.name.localeCompare(b.name, 'fr'),
+    (a, b) =>
+      SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
+      (sortKey.get(a.personId) ?? '').localeCompare(sortKey.get(b.personId) ?? '', 'fr') ||
+      a.name.localeCompare(b.name, 'fr'),
   );
   return { anomalies, homonymGroups };
+}
+
+export function searchAnomalies(anomalies: readonly Anomaly[], query: string): Anomaly[] {
+  const tokens = normalizeName(query).split(/\s+/).filter(Boolean);
+  if (!tokens.length) return [...anomalies];
+  return anomalies.filter(a => {
+    const name = normalizeName(a.name);
+    return tokens.every(t => name.includes(t));
+  });
+}
+
+export interface PersonAnomalies {
+  personId: string;
+  name: string;
+  items: Anomaly[];
+}
+
+export function groupByPerson(anomalies: readonly Anomaly[]): PersonAnomalies[] {
+  const groups = new Map<string, PersonAnomalies>();
+  for (const a of anomalies) {
+    const group = groups.get(a.personId) ?? { personId: a.personId, name: a.name, items: [] };
+    group.items.push(a);
+    groups.set(a.personId, group);
+  }
+  return [...groups.values()];
+}
+
+export function paginate<T>(items: readonly T[], page: number, size: number) {
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const current = Math.min(Math.max(1, Math.floor(page) || 1), pages);
+  return { items: items.slice((current - 1) * size, current * size), page: current, pages, total: items.length };
 }
