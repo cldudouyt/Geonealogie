@@ -1,4 +1,5 @@
 'use server';
+import { readEditSource } from '@/lib/edit-source';
 
 import { requireRole } from '@/lib/session';
 import { savePersonEdit, type PersonEdit, type EventOverride } from '@/lib/overrides-store';
@@ -17,6 +18,8 @@ export async function saveEdit(
   formData: FormData,
 ): Promise<EditState> {
   const session = await requireRole('contributor');
+  const source = readEditSource(formData);
+  if (source.error) return { error: source.error };
   const version = Number(formData.get('version'));
   if (!Number.isInteger(version) || version < 0) return { error: 'Rechargez la fiche avant de la modifier.' };
   const get = (k: string) => formData.get(k)?.toString().trim() || undefined;
@@ -92,7 +95,7 @@ export async function saveEdit(
     }
   }
 
-  try { await savePersonEdit(id, edit, session.name, version); }
+  try { await savePersonEdit(id, edit, session.name, version, source.evidence); }
   catch (error) { return { error: error instanceof Error ? error.message : 'La sauvegarde a échoué. Vos saisies sont conservées.' }; }
   clearStore();
 

@@ -1,4 +1,5 @@
 'use server';
+import { readEditSource } from '@/lib/edit-source';
 
 import { requireRole } from '@/lib/session';
 import { addNewPerson, type NewPerson, type PersonRelation } from '@/lib/overrides-store';
@@ -49,6 +50,8 @@ export async function createPerson(
   formData: FormData,
 ): Promise<NewPersonState> {
   const session = await requireRole('contributor');
+  const source = readEditSource(formData);
+  if (source.error) return { error: source.error };
   const get = (k: string) => formData.get(k)?.toString().trim() || undefined;
 
   const givenNames = get('givenNames');
@@ -77,6 +80,7 @@ export async function createPerson(
   const burialPlace = get('burialPlace');
 
   const person: NewPerson = {
+    sources: source.evidence ? [source.evidence] : undefined,
     id,
     givenNames,
     surname,

@@ -667,6 +667,26 @@ async function applyOverrides(s: GedcomStore): Promise<void> {
     }
   }
 
+  // A validated parent link does not imply a marriage. Keep both directions
+  // and a GEDCOM family record, without extending the link to any siblings.
+  for (const {child,parent} of overrides.parentLinks ?? []) {
+    const person = s.persons.get(parent);
+    if (!person || !s.persons.has(child) || child===parent) continue;
+    const parents = s.childToParents.get(child) ?? [];
+    if (!parents.includes(parent)) parents.push(parent);
+    s.childToParents.set(child,parents);
+    const children = s.parentToChildren.get(parent) ?? [];
+    if (!children.includes(child)) children.push(child);
+    s.parentToChildren.set(parent,children);
+    const slot = person.sex==='F' ? 'wifeId' : 'husbandId';
+    const family = [...s.families.values()].find(f=>f.childrenIds.length===1 && f.childrenIds[0]===child && !f[slot]);
+    if (family) family[slot]=parent;
+    else {
+      const id = 'F-validation-'+child+'-'+parent;
+      s.families.set(id,{id,childrenIds:[child],[slot]:parent});
+    }
+  }
+
   // ─── Handle merges (redirect deleteId's relations to keepId) ───────────────
   // IDs in overrides may have leading/trailing @ (GEDCOM format) — normalize them
   const cleanId = (id: string) => id.replace(/@/g, '');

@@ -1,0 +1,76 @@
+'use client';
+import Link from 'next/link';
+import { useState, useTransition } from 'react';
+import { reviewProposal } from './actions';
+import type { Queue, Decision } from '@/lib/research-review';
+import ArchiveVisual from '@/components/ArchiveVisual';
+
+const tabs = {pending:'À valider',blocked:'En attente',accepted:'Validées',dismissed:'Écartées'};
+const types = {parent:'Filiation',date:'Date',archive:'Document'};
+export default function QueueView(initial:Queue) {
+  const [{items,revision},setQueue] = useState(initial);
+  const [tab,setTab] = useState<keyof typeof tabs>('pending');
+  const [kind,setKind] = useState('');
+  const [confirmation,setConfirmation] = useState('');
+  const [message,setMessage] = useState('');
+  const [busy, start] = useTransition();
+  const [error,setError] = useState('');
+  const rows = items.filter(p=>p.status===tab && (!kind || p.kind===kind));
+  function submit(p:Queue['items'][number],action:Decision) {
+    setError(''); setMessage('');
+    start(async()=>{
+      try {
+        const response = await reviewProposal(p.key,action,revision);
+        if (!response.queue) { setError(response.error); return; }
+        setQueue(response.queue);
+        setMessage(p.name+' · '+(action==='accept' ? 'Modification appliquée avec ses sources.' : action==='reopen' ? 'Proposition rouverte.' : 'Proposition écartée. Arbre inchangé.'));
+        setConfirmation('');
+      } catch { setError('La réponse n’est pas arrivée. Recharge la page pour vérifier le résultat.'); }
+    });
+  }
+  return <main className="discover review-list">
+    <Link href="/decouvertes">← Découvertes</Link>
+    <p className="folio-kicker">Recherche familiale · 13 décembre 2026</p>
+    <h1>Propositions</h1>
+    <p>Vérifie chaque changement avant de l’appliquer. Les références restent marquées « À vérifier » tant que les actes originaux n’ont pas été contrôlés.</p>
+    <nav aria-label="État des propositions">
+      {(Object.keys(tabs) as (keyof typeof tabs)[]).map(t=><button key={t} aria-pressed={tab===t} disabled={busy}
+        onClick={()=>{setTab(t);setKind('');setConfirmation('');setMessage('');setError('')}}>
+        {tabs[t]} ({items.filter(p=>p.status===t).length})</button>)}
+    </nav>
+    <div className="ds-fields">
+      <select aria-label="Type de proposition" value={kind} disabled={busy} onChange={e=>{setKind(e.target.value);setConfirmation('')}}>
+        <option value="">Tous les types</option><option value="parent">Filiations</option><option value="date">Dates</option><option value="archive">Documents et images</option>
+      </select>
+      <Link href="/history">Historique et annulation</Link>
+    </div>
+    <p role="status" className="review-result">{message}</p>
+    {!rows.length && <p>Aucune proposition dans cette sélection.</p>}
+    {rows.map(p=><article key={p.key} aria-label={p.name+' · '+p.title}>
+      <div className="ds-origin">{p.kind==='archive' && p.image ? 'Photographie' : types[p.kind]} · {p.hasTarget ? <Link href={'/person/'+p.target}>{p.name}</Link> : p.name}</div>
+      <h3>{p.title}</h3>
+      {p.kind==='archive' && p.image && <ArchiveVisual title={p.title} image={p.image} url={p.refs[0][1]} credit={p.refs[0][0]} license={p.license}/>}
+      {tab==='pending' && <p className="review-change">{p.kind==='parent' ?
+        <>Parents actuels · {p.current}<br/>{p.existing?'Relier la fiche existante':'Créer et relier une fiche avec cette identité'}. Aucune union ajoutée.</> :
+        p.kind==='date' ? 'Date avant modification · '+p.current : p.image ? 'Afficher cette image depuis Wikimedia sur la fiche et dans l’album.' : 'Ajouter le lien au document sur la fiche.'}</p>}
+      <p>{p.detail}</p><p className="ds-warning">{p.caution}</p>
+      <div className="ds-links">{p.refs.map(([label,href])=><a target="_blank" rel="noreferrer" key={href} href={href}>{label} ↗</a>)}</div>
+      {tab==='blocked' && <p className="review-change">{p.reason}</p>}
+      {tab==='accepted' && <div className="ds-links"><Link href={'/person/'+p.target+'?tab=sources'}>Voir les sources</Link>
+        {p.linkedId && <Link href={'/person/'+p.linkedId}>Voir le parent</Link>}</div>}
+      {tab==='dismissed' && <button disabled={busy} onClick={()=>submit(p,'reopen')}>Réexaminer</button>}
+      {tab==='pending' && (confirmation===p.key ?
+        <div className="ds-controls">
+          <strong>{p.title}</strong>
+          <p>Ce changement et ses références seront enregistrés {p.kind==='parent'?'sur les deux fiches':'sur la fiche'} et visibles par la famille.</p>
+          <div className="ds-review"><button className="primary-action" disabled={busy} onClick={()=>submit(p,'accept')}>{busy?'Enregistrement…':'Confirmer et appliquer'}</button>
+            <button disabled={busy} onClick={()=>setConfirmation('')}>Annuler</button></div>
+        </div> :
+        <div className="ds-review"><button className="primary-action" disabled={busy} onClick={()=>{setConfirmation(p.key);setError('')}}>Valider</button>
+          <button disabled={busy} onClick={()=>submit(p,'dismiss')}>Écarter</button>
+          {p.linkedId && <Link href={'/person/'+p.linkedId}>Voir le parent</Link>}
+        </div>)}
+    </article>)}
+    {error && <div role="alert" className="review-result ds-warning">{error} <button onClick={()=>window.location.reload()}>Recharger</button></div>}
+  </main>;
+}

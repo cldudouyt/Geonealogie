@@ -1,4 +1,5 @@
 'use client';
+import EditSource from '@/components/EditSource';
 
 import { useActionState, useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -407,6 +408,8 @@ export default function NewPersonPage() {
               className="w-full px-3.5 py-2.5 text-sm bg-[#fffdf9] text-[#1c1f1c] border border-[#e0d8c6] rounded-[11px] outline-none focus:border-[#2f5142] transition-all resize-y"
             />
           </div>
+
+          <EditSource />
 
           {state?.error && (
             <p className="text-sm text-[#b91c1c] bg-[#fef2f2] border border-[#fca5a5] rounded-lg px-4 py-3">

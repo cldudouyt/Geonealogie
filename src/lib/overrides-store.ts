@@ -53,9 +53,11 @@ export interface NewPerson extends PersonEdit {
   relations?: PersonRelation[];
 }
 
-export interface SourceEvidence { id: string; event: string; reference: string; url?: string; documentId?: string; confidence: 'confirmed' | 'approximate' | 'unverified' }
+export interface SourceEvidence { archive?: {title:string; image?:string; license?:string}; id: string; event: string; reference: string; url?: string; documentId?: string; confidence: 'confirmed' | 'approximate' | 'unverified' }
 export interface HistoryEntry { id: string; at: string; actor: string; label: string; personIds: string[]; before: Omit<Overrides, 'history'> }
 export interface Overrides {
+  parentLinks?: {child: string; parent: string}[];
+  researchDecisions?: Record<string, 'accepted' | 'dismissed'>;
   revision?: number;
   personVersions?: Record<string, number>;
   updatedAt?: Record<string, string>;
@@ -88,12 +90,13 @@ export async function changeOverrides<R>(actor: string, label: string, personIds
     return result;
   });
 }
-export async function savePersonEdit(id: string, edit: PersonEdit, actor = 'Application', expectedVersion?: number): Promise<void> {
+export async function savePersonEdit(id: string, edit: PersonEdit, actor = 'Application', expectedVersion?: number, source?: SourceEvidence): Promise<void> {
   await changeOverrides(actor, 'Modification de fiche', [id], s => {
     if (expectedVersion !== undefined && (s.personVersions?.[id] ?? 0) !== expectedVersion) throw new Error('Cette fiche a changé depuis son ouverture. Rechargez-la avant de réessayer.');
     const custom = s.newPersons.find(p => p.id === id);
     if (custom) Object.assign(custom, edit);
     else s.persons[id] = { ...s.persons[id], ...edit };
+    if (source) ((custom ?? s.persons[id]).sources ??= []).push(source);
   });
 }
 export async function addNewPerson(person: NewPerson, actor = 'Application'): Promise<void> {
@@ -126,6 +129,9 @@ export async function restoreLatest(entryId: string, actor: string): Promise<voi
     affected.push(...last.personIds);
     const versions = { ...s.personVersions };
     const revision = s.revision;
+    // Older snapshots can predate the first research decision or parent link.
+    delete s.parentLinks;
+    delete s.researchDecisions;
     Object.assign(s, structuredClone(last.before));
     s.revision = revision;
     s.personVersions = versions;
