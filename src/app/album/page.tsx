@@ -1,3 +1,5 @@
+import ArchiveCard from '@/components/ArchiveCard';
+import { loadOverrides, type SourceEvidence } from '@/lib/overrides-store';
 import Link from 'next/link';
 import { listAllDocuments, isImageMime } from '@/lib/documents-store';
 import { getAllPersons } from '@/lib/gedcom-store';
@@ -6,6 +8,7 @@ import type { DocumentMeta } from '@/lib/documents-store';
 export const dynamic = 'force-dynamic';
 
 type PhotoItem =
+  | { kind: 'archive'; source: SourceEvidence }
   | { kind: 'avatar'; url: string; name: string }
   | { kind: 'doc'; doc: DocumentMeta };
 
@@ -19,20 +22,26 @@ export default async function AlbumPage() {
   let groups: PhotoGroup[] = [];
 
   try {
-    const [persons, docs] = await Promise.all([
-      getAllPersons(),
-      listAllDocuments(),
+    const [persons, docs, overrides] = await Promise.all([
+      getAllPersons(), listAllDocuments(), loadOverrides(),
+
     ]);
 
     const byPerson = new Map<string, PhotoGroup>();
 
     // Avatars (photos de profil)
     for (const person of persons) {
-      if (!person.photoUrl) continue;
+      const record = overrides.newPersons.find(n=>n.id===person.id) ?? overrides.persons[person.id];
+      const items: PhotoItem[] = [];
+      if (person.photoUrl) items.push({kind:'avatar', url:person.photoUrl, name:'Photo de profil'});
+      for (const source of record?.sources ?? []) {
+        if (source.archive?.image) items.push({kind:'archive',source});
+      }
+      if (!items.length) continue;
       byPerson.set(person.id, {
         personId: person.id,
         personName: person.displayName ?? person.id,
-        items: [{ kind: 'avatar', url: person.photoUrl, name: 'Photo de profil' }],
+        items,
       });
     }
 
@@ -138,6 +147,7 @@ export default async function AlbumPage() {
             gap: 14,
           }}>
             {group.items.map((item) =>
+              item.kind === 'archive' ? <ArchiveCard key={item.source.id} source={item.source}/> :
               item.kind === 'avatar'
                 ? <AvatarCard key={`avatar-${group.personId}`} url={item.url} name={item.name} personId={group.personId} />
                 : <DocCard key={item.doc.id} doc={item.doc} personId={group.personId} />

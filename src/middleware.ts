@@ -9,7 +9,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/login', request.url));
   }
   if (pathname === '/api/logout') return NextResponse.next();
-  const admin = /^\/(api\/)?admin(\/|$)/.test(pathname) || pathname.startsWith('/doublons') || pathname.startsWith('/history') || pathname.startsWith('/api/geocode/batch') || pathname === '/api/export/backup';
+  const admin = pathname.startsWith('/decouvertes/validation') || /^\/(api\/)?admin(\/|$)/.test(pathname) || pathname.startsWith('/doublons') || pathname.startsWith('/history') || pathname.startsWith('/api/geocode/batch') || pathname === '/api/export/backup';
   const writing = !['GET', 'HEAD', 'OPTIONS'].includes(request.method) && pathname !== '/api/persons/me';
   const editor = /\/person\/(new|[^/]+\/edit)$/.test(pathname);
   const minimum = admin ? 'admin' : (writing || editor) ? 'contributor' : 'reader';

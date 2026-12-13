@@ -59,3 +59,13 @@
 .ds-comparison p,.ds-online p { margin:8px 0; }
 .ds-online { border-left-color:var(--clay); }
 .ds-suggestions { max-width:100%; overflow:auto; }
+.review-open a{display:inline-block;padding:10px 0;text-decoration:underline;text-underline-offset:4px}
+.review-list{max-width:860px}
+.review-list h3{margin:8px 0 12px}
+.review-list .review-change{border-left:3px solid var(--green-600);background:var(--paper-tint);padding:10px 14px;margin-bottom:12px}
+.review-list article{margin-top:16px}
+.review-list .ds-controls p{margin-bottom:10px}
+.review-list select{background:#fffdf9}
+.review-list .review-result:not(:empty){position:sticky;top:12px;bottom:80px;background:#fffdf9;padding:14px;border:1px solid var(--green-600);margin:12px 0;z-index:3;border-radius:12px}
+.review-list nav button{flex:auto}
+@media(max-width:670px){.review-list nav button{flex:1 1 43%;padding:8px;font-size:14px}}

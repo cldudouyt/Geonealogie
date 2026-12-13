@@ -1,0 +1,78 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, copyFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { decide, researchQueue } from '../src/lib/research-review';
+import { getStore, clearStore } from '../src/lib/gedcom-store';
+import { loadOverrides, restoreLatest, savePersonEdit } from '../src/lib/overrides-store';
+import { readEditSource } from '../src/lib/edit-source';
+
+let dir:string;
+before(async()=>{
+  dir=await mkdtemp(path.join(os.tmpdir(),'geo-review-'));
+  delete process.env.DATABASE_URL;
+  delete process.env.POSTGRES_URL;
+  delete process.env.VERCEL;
+  process.env.GEO_DATA_DIR=dir;
+  await copyFile('data/overrides.json',path.join(dir,'overrides.json'));
+  clearStore();
+});
+after(async()=>{ await rm(dir,{recursive:true,force:true}); });
+
+test('reviewing records does not apply any changes, and acceptance can be rolled back',async()=>{
+  const start=await loadOverrides();
+  const q=await researchQueue();
+  assert.equal(q.items.length,new Set(q.items.map(p=>p.key)).size);
+  assert.ok(q.items.every(p=>p.refs.length && p.refs.every(([,url])=>new URL(url).protocol==='https:')));
+  assert.deepEqual(await loadOverrides(),start);
+  await assert.rejects(decide('egle','accept',q.revision,'QA'));
+  await assert.rejects(decide('unknown','accept',q.revision,'QA'));
+  await decide('rita','accept',q.revision,'QA');
+  const g=await getStore();
+  assert.ok(g.childToParents.get('67')?.includes('404'));
+  assert.ok(g.parentToChildren.get('404')?.includes('67'));
+  assert.ok([...g.families.values()].some(f=>f.childrenIds.includes('67') && f.wifeId==='404'));
+  const now=await loadOverrides();
+  for(const id of ['67','404']) assert.ok(now.persons[id].sources?.some(s=>s.url?.includes('familysearch.org') && s.confidence==='unverified'));
+  await assert.rejects(decide('rita','accept',now.revision!,'QA'));
+  await restoreLatest(now.history!.at(-1)!.id,'QA');
+  assert.equal((await getStore()).childToParents.get('67')?.includes('404'),false);
+  assert.equal((await researchQueue()).items.find(p=>p.key==='rita')?.status,'pending');
+});
+
+test('dependencies, concurrent approvals, dismissals and graph rebuilding',async()=>{
+  const q=await researchQueue();
+  const actions=await Promise.allSettled([1,2].map(()=>decide('malka','accept',q.revision,'QA')));
+  assert.equal(actions.filter(r=>r.status==='fulfilled').length,1);
+  const updated=await researchQueue();
+  assert.equal(updated.items.find(p=>p.key==='egle')?.status,'pending');
+  await decide('egle','accept',updated.revision,'QA');
+  const g=await getStore();
+  assert.ok(g.childToParents.get('research-malka')?.includes('research-egle'));
+  await assert.rejects(decide('moise','accept',q.revision,'QA'));
+  await decide('moise','dismiss',(await researchQueue()).revision,'QA');
+  assert.equal((await getStore()).persons.has('research-moise'),false);
+  await decide('moise','reopen',(await researchQueue()).revision,'QA');
+  await decide('moise','accept',(await researchQueue()).revision,'QA');
+  assert.equal((await getStore()).childToParents.get('195')?.length,2);
+});
+
+test('manual evidence appends, date conflicts are blocked, linked images only appear after approval',async()=>{
+  const form=new FormData();
+  form.set('sourceReference','Témoignage familial');
+  form.set('sourceUrl','javascript:void(0)');
+  assert.ok(readEditSource(form).error);
+  form.delete('sourceUrl');
+  const source=readEditSource(form).evidence!;
+  await decide('eugenie-date','accept',(await researchQueue()).revision,'QA');
+  await savePersonEdit('216',{nickname:'QA'},'QA',undefined,source);
+  const sources=(await loadOverrides()).persons['216'].sources!;
+  assert.ok(sources.some(s=>s.id===source.id));
+  assert.ok(sources.some(s=>s.url?.includes('maisons-de-strasbourg')));
+  assert.equal((await getStore()).persons.get('216')?.birthDateRaw,'15 JUL 1860');
+  await savePersonEdit('191',{deathDateRaw:'1898'},'QA');
+  await assert.rejects(decide('rosine-date','accept',(await researchQueue()).revision,'QA'));
+  await decide('shop1933','accept',(await researchQueue()).revision,'QA');
+  assert.ok((await loadOverrides()).persons['58'].sources?.some(s=>s.archive?.image?.startsWith('https://upload.wikimedia.org/')));
+});

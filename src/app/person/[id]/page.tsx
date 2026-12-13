@@ -1,3 +1,4 @@
+import ArchiveCard from '@/components/ArchiveCard';
 import { Suspense } from 'react';
 import { getSession } from '@/lib/session';
 import { permits } from '@/lib/auth';
@@ -597,6 +598,10 @@ export default async function PersonPage({ params }: PersonPageProps) {
 
         {/* Photos & documents — toujours visible */}
         <DocumentsSection personId={id} initialDocs={documents} />
+        {sources.some(s=>s.archive) && <section className="source-section">
+          <h2>Archives en ligne</h2>
+          {sources.filter(s=>s.archive).map(s=><ArchiveCard key={s.id} source={s}/>)}
+        </section>}
 
         {/* Recherche en ligne — toujours visible, pas dans un onglet */}
         <ResearchPanel
