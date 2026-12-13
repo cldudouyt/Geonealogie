@@ -121,6 +121,7 @@ const NAV_GROUPS = [
   {
     label: 'Contribuer',
     items: [
+      { href: '/decouvertes', label: 'Découvertes', icon: <SearchIcon /> },
       { href: '/person/new', label: 'Ajouter un membre', icon: <PlusIcon /> },
     ],
   },
