@@ -4,7 +4,7 @@ type Parent = { kind: 'parent'; sex: 'M' | 'F'; given: string; surname: string; 
 type DateChange = { kind: 'date'; field: 'birthDateRaw' | 'deathDateRaw'; from: string; to: string };
 type Archive = { kind: 'archive'; title: string; image?: string; license?: string };
 export type Proposal = {
-  key: string; target: string; name: string; detail: string; caution: string; refs: Ref[];
+  key: string; target: string; name: string; hold?: string; detail: string; caution: string; refs: Ref[];
 } & (Parent | DateChange | Archive);
 
 const geneanet = (label: string, query: string): Ref => [label, 'https://gw.geneanet.org/' + query];
@@ -29,10 +29,51 @@ const shop = 'La_Gentilhommi%C3%A8re_Paris_Dudouyt_1933.png';
 const buffet = 'Buffet_designed_by_Dudouyt_1937.png';
 const grave = 'Ramon_mercader_grave.jpeg';
 
+const joseph = { target:'135', name:'Joseph Honoré LEDOS' };
+const military: Ref = ['Archives départementales de l’Eure · Bernay, classe 1879, 40 R 15, vue 17','https://es.geneanet.org/registros/view/458509/17?individu_filter=9475203'];
+const index: Ref = ['Geneanet · Index archives27, Joseph Honoré Lédos, 7 novembre 1859','https://es.geneanet.org/fonds/individus/?go=1&nom=LEDOS&place__0__=Launay&size=50'];
+const wedding: Ref = ['Relevé de mariage de Calleville · colgnecac27m nº 1209086','https://es.geneanet.org/cercles/view/colgnecac27m/1209086'];
+const ledos = 'L’index militaire donne le nom et le 7 novembre 1859 comme dans la fiche. Il cite Eugène Laurent Lédos et Octavie Piquot. Le relevé du mariage Lédos–Rouland à Calleville associe le même couple de parents.';
+const normandy = 'L’index indique Launay, la fiche Serquigny. Vérifier l’acte de naissance et la graphie Piquot ou Picot. Le lieu restera inchangé.';
+const siblings = 'Caridad_Mercader_y_sus_hermanos%2C_hacia_1895_-_%27Ram%C3%B3n_Mercader%2C_mi_hermano%27_%28Luis_Mercader_y_Germ%C3%A1n_S%C3%A1nchez%29.jpg';
+const puigventos: Ref = ['Eduard Puigventós i López · Ramón Mercader, el hombre del piolet, extrait','https://es.everand.com/book/845288626/Ramon-Mercader-el-hombre-del-piolet-Biografia-del-asesino-de-Trotsky'];
+const museum: Ref = ['Bibliothèque des Arts décoratifs · DUDO 1–30','https://collections.madparis.fr/en/document/collections/652fac4d367c571c410a745f'];
+const caridad = {target:'66',name:'Caridad Eustacia María DEL RIO HERNANDEZ'};
+
 export const catalog: Proposal[] = [
+  { key:'ledos-father', ...joseph, kind:'parent', given:'Eugène Laurent', surname:'LEDOS', sex:'M',
+    detail:ledos, caution:normandy, refs:[military,index,wedding] },
+  { key:'ledos-mother', ...joseph, kind:'parent', given:'Octavie', surname:'PIQUOT', sex:'F',
+    detail:ledos, caution:normandy, refs:[military,index,wedding] },
+  { key:'ledos-register', ...joseph, kind:'archive', title:'Registre matricule de Bernay, classe 1879',
+    detail:'Archives de l’Eure, cote 40 R 15, vue 17. L’index identifie Joseph Honoré Lédos, journalier, né le 7 novembre 1859. La lecture de l’original reste à faire.',
+    caution:normandy, refs:[military,index] },
+  { key:'rouland-marriage', target:'134', name:'Eugénie Emilie ROULAND', kind:'archive', title:'Mariage Lédos et Rouland à Calleville',
+    detail:'Le relevé associe Joseph Eugène Honoré Lédos et Eugénie Emélie Rouland. Une autre transcription donne Roulland.',
+    caution:'Index généalogique. L’acte original reste à vérifier. Le détail du relevé peut nécessiter un abonnement.', refs:[wedding,index] },
+  { key:'caridad-siblings', ...caridad, kind:'archive', title:'Caridad del Río avec sa fratrie, vers 1895', image:upload+'8/8d/'+siblings,
+    detail:'Photographie anonyme publiée par Luis Mercader et Germán Sánchez dans Ramón Mercader, mi hermano (1990), p. 35.',
+    caution:'Datation approximative. Wikimedia Commons indique le domaine public. Les enfants ne sont pas identifiés individuellement.',refs:[['Auteur inconnu · Wikimedia Commons',commons+siblings]] },
+  { key:'dudouyt-film', ...charles, kind:'archive', title:'Paris filmé par Charles Dudouyt, août 1944',
+    detail:'Film amateur réalisé du 15 au 26 août 1944 et mis en ligne par la Ville de Paris en 2011. Le fonds des Arts décoratifs mentionne le tournage depuis sa fenêtre.',
+    caution:'Droits réservés à Marc Giron, petit-fils du cinéaste. Lien vers le film sans copie.',
+    refs:[['Ville de Paris · Film sur YouTube','https://www.youtube.com/watch?v=gDniJsKFxe4'],['Jacky Tronel · Contexte et photogrammes','https://prisons-cherche-midi-mauzac.com/recherches/images-inedites-de-la-prison-militaire-du-cherche-midi-filmees-en-aout-1944-9729'],museum] },
+  { key:'dudouyt-archives', ...charles, kind:'archive', title:'Fonds Charles Dudouyt aux Arts décoratifs',
+    detail:'Photographies, trois dessins originaux, biographie et papier à en-tête de La Gentilhommière. Don du 18 novembre 1996, entrée nº 8834.',
+    caution:'Inventaire en ligne. Les originaux sont consultables à la bibliothèque sur réservation.',refs:[museum,['DUDO 1–4 · Documentation générale','https://collections.madparis.fr/en/document/dudo-1-4/652fac4e367c571c410a7462']] },
+  { key:'jeanne-atelier', target:'59', name:'Jeanne Rosine HAGUENAUER', kind:'archive', title:'Jeanne et Charles à Pontoise',
+    detail:'L’article illustré identifie Jeanne Haguenauer comme épouse et collaboratrice de Charles Dudouyt. Le fonds DUDO cite son rôle dans la création de motifs pour abat-jour et coussins.',
+    caution:'Document de contexte. Le champ profession restera inchangé.',refs:[['Pontoise Museum · Atelier et portrait de Charles','https://www.lacaverneduyeti.fr/pontoise-museum/1917-1933-charles-dudouyt-figure-design-francais-pontoise/'],museum] },
+  { key:'rio-cuba', target:'152', name:'Ramon DEL RIO PACHECO', kind:'archive', title:'De San Miguel de Aras à Santiago de Cuba',
+    detail:'La biographie de Ramón Mercader retrouve sa mère Caridad, les parents de celle-ci, Ramón del Río Pacheco et Natalia Hernández del Castillo, et l’origine familiale en Cantabrie.',
+    caution:'Extrait de livre. Les dates de naissance de Caridad et de Pablo diffèrent des autres sources. Aucun changement de date ou de profession.',refs:[puigventos] },
+  { key:'caridad-sidbrint', ...caridad, kind:'archive', title:'Caridad del Río dans les archives SIDBRINT',
+    detail:'La notice de l’Université de Barcelone répertorie les variantes de son nom et ses activités pendant la guerre d’Espagne.',
+    caution:'La notice indique le 29 mars 1892, la fiche le 28 et la biographie de Puigventós le 23. Vérifier le registre de Santiago de Cuba.',
+    refs:[['Université de Barcelone · SIDBRINT, notice 33475','https://sidbrint.ub.edu/node/33475'],puigventos] },
   { key:'rita', target:'67', name:'Pablo MERCADER MARINA', kind:'parent', existing:'404', given:'Rita', surname:'MARINA', sex:'F',
     detail:'FamilySearch retrouve Caridad del Río, Montserrat et le décès du 21 novembre 1969. Rita Marina Bringas est aussi citée avec Narciso par Geneanet.',
-    caution:'1884 ou 1885 pour Pablo, 1939 ou 1942 pour Rita. Seul le lien est proposé, aucun nom ni date ne change.', refs:[family,spanish] },
+    caution:'1884 ou 1885 pour Pablo, 1939 ou 1942 pour Rita. Seul le lien est proposé, nom et dates inchangés. Puigventós écrit Bruigas au lieu de Bringas.', refs:[family,spanish,puigventos] },
   { key:'bernarda', target:'403', name:'Narciso MERCADER', kind:'parent', given:'Bernarda', surname:'SACANELLA MERCÈ', sex:'F',
     detail:'Trois arbres associent Narciso à Joan ou Juan Mercader Baguer et Bernarda Sacanella Mercè.',
     caution:'Vérifier le baptême à Barcelone autour du 15 mai 1844. Les arbres peuvent avoir une source commune.',
@@ -63,7 +104,7 @@ export const catalog: Proposal[] = [
     caution:'Vérifier la variante Ghina ou Bina dans le registre.', refs:[sabine] },
   { key:'pablo-date', target:'67', name:'Pablo MERCADER MARINA', kind:'date', field:'birthDateRaw', from:'1884', to:'1 SEP 1884',
     detail:'FamilySearch donne le jour, le mois et la même année que la fiche de Pablo. Sa conjointe et son décès concordent.',
-    caution:'Geneanet indique 1885. Vérifier la naissance à Barcelone avant de préciser la date.', refs:[family,spanish] },
+    caution:'Puigventós donne le 27 août 1884, FamilySearch le 1ᵉʳ septembre et Geneanet 1885.', hold:'Dates contradictoires. Attendre l’acte de naissance de Barcelone.', refs:[family,spanish,puigventos] },
   { key:'bio-charles', ...charles, kind:'archive', title:'Charles Dudouyt raconté par son petit-fils',
     detail:'Lettre biographique et dossier illustré. La première page cite la naissance du 27 mars 1885 à Paris, Charles-Louis Dudouyt et Gabrielle Fromage.',
     caution:'PDF consultable chez l’éditeur. Aucun portrait ne sera remplacé.',refs:[['Sculpture 1940 · Biographie, p. 1','https://sculpture1940.com/wp-content/uploads/2020/08/Ch.-DUDOUYT_01-Biographie-2.pdf#page=1']] },

@@ -10,6 +10,7 @@ const display = (raw:string) => {
   return d ? new Date(d.iso).toLocaleDateString('fr-FR',{dateStyle:'long',timeZone:'UTC'}) : raw || 'Non renseignée';
 };
 function blocked(p: Proposal, g: Graph, state: Overrides): string {
+  if (p.hold) return p.hold;
   const person = g.persons.get(p.target);
   if (!person && p.target.startsWith('research-')) return 'Valide d’abord la filiation de '+p.name+'.';
   if (!person || person.displayName !== p.name) return 'La fiche a été renommée, supprimée ou fusionnée. Comparaison nécessaire.';
@@ -87,11 +88,11 @@ export async function decide(key:string, action:Decision, revision:number, actor
       if (p.kind==='date') record[p.field]=p.to;
       const event = p.kind==='date' ? (p.field==='birthDateRaw'?'Naissance':'Décès') :
         p.kind==='parent' ? 'Filiation' : p.image ? 'Photographie' : 'Document';
-      for (const [label,url] of p.refs) {
+      for (const [index,[label,url]] of p.refs.entries()) {
         const source: SourceEvidence = {
           id:crypto.randomUUID(), event, url, confidence:'unverified',
           reference:[label, p.name+' · '+row.title, p.detail, p.caution, p.kind==='archive' && p.license].filter(Boolean).join(' — '),
-          ...(p.kind==='archive' ? { archive:{ title:p.title, image:p.image, license:p.license } } : {})
+          ...(p.kind==='archive' && index===0 ? { archive:{ title:p.title, image:p.image, license:p.license } } : {})
         };
         (record.sources ??= []).push(source);
       }
