@@ -89,3 +89,27 @@ test('conflicting birth date stays on hold and an archive with three citations i
   assert.equal(graph.childToParents.get('135')?.length,2);
   assert.equal(graph.persons.get('135')?.birthPlace,'Serquigny');
 });
+
+test('Alsace records preserve disputed facts and unlock the Riedseltz date only after filiation',async()=>{
+  const q=await researchQueue();
+  const batch=q.items.filter(p=>p.batch==='alsace');
+  assert.equal(batch.length,17);
+  assert.equal(batch.filter(p=>p.status==='pending').length,10);
+  for(const p of batch.filter(p=>p.status==='blocked')) {
+    await assert.rejects(decide(p.key,'accept',q.revision,'QA'));
+  }
+  for(const key of ['borig-levy','vogel-meyer','salomon-ried','salomon-1816','rosele-ried','lauterbourg-1786','wallich-tables']) {
+    await decide(key,'accept',(await researchQueue()).revision,'QA');
+  }
+  const graph=await getStore();
+  assert.equal(graph.persons.get('433')?.deathDateRaw,'1823');
+  assert.equal(graph.childToParents.get('433')?.length,2);
+  assert.equal(graph.persons.get('research-salomon-ried')?.deathDateRaw,'20 JAN 1816');
+  assert.equal(graph.persons.get('research-rosele-ried')?.displayName,'Rosine');
+  const state=await loadOverrides();
+  const parent=state.newPersons.find(n=>n.id==='research-borig-levy');
+  assert.equal(parent?.sources?.length,2);
+  assert.ok(parent?.sources?.every(s=>s.confidence==='unverified'));
+  assert.ok(state.persons['432'].sources?.some(s=>s.archive && s.url?.includes('1993601')));
+  assert.ok(state.persons['579'].sources?.some(s=>s.archive && s.url?.includes('ub.uni-frankfurt.de')));
+});

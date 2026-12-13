@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { reviewProposal } from './actions';
 import type { Queue, Decision } from '@/lib/research-review';
 import ArchiveVisual from '@/components/ArchiveVisual';
@@ -15,7 +16,9 @@ export default function QueueView(initial:Queue) {
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
-  const rows = items.filter(p=>p.status===tab && (!kind || p.kind===kind));
+  const alsace = useSearchParams().get('lot')==='alsace';
+  const selection = alsace ? items.filter(p=>p.batch==='alsace') : items;
+  const rows = selection.filter(p=>p.status===tab && (!kind || p.kind===kind));
   async function submit(p:Queue['items'][number],action:Decision) {
     setError(''); setMessage('');
     setBusy(true);
@@ -33,10 +36,12 @@ export default function QueueView(initial:Queue) {
     <p className="folio-kicker">Recherche familiale · 13 décembre 2026</p>
     <h1>Propositions</h1>
     <p>Vérifie chaque changement avant de l’appliquer. Les références restent marquées « À vérifier » tant que les actes originaux n’ont pas été contrôlés.</p>
+    <p>{alsace ? <>Alsace et Worms · {selection.length} propositions · <Link href="/decouvertes/validation">Tout afficher</Link></> :
+      <Link href="/decouvertes/validation?lot=alsace">Voir les recherches sur l’Alsace et Worms →</Link>}</p>
     <nav aria-label="État des propositions">
       {(Object.keys(tabs) as (keyof typeof tabs)[]).map(t=><button key={t} aria-pressed={tab===t} disabled={busy}
         onClick={()=>{setTab(t);setKind('');setConfirmation('');setMessage('');setError('')}}>
-        {tabs[t]} ({items.filter(p=>p.status===t).length})</button>)}
+        {tabs[t]} ({selection.filter(p=>p.status===t).length})</button>)}
     </nav>
     <div className="ds-fields">
       <select aria-label="Type de proposition" value={kind} disabled={busy} onChange={e=>{setKind(e.target.value);setConfirmation('')}}>
