@@ -24,8 +24,10 @@ export default async function Page({searchParams}:{searchParams:Promise<{root?:s
     const local = [...references(p),...familyLeads(graph,p.id)];
     const scan = book.scans[token];
     const reviews = Object.fromEntries([...local,...(scan?.leads ?? [])].map(l=>[l.key,book.reviews[token+'-'+l.key] || '']));
-    return { ...p, token, local, scan, reviews };
+    const known=(graph.childToParents.get(p.id) ?? []).flatMap(id=>graph.persons.get(id)?.displayName || []);
+    return { ...p, token, local, scan, reviews, known };
   });
   return <Discoveries key={root+String(whole)} start={{id:root,name:start.displayName}} whole={whole}
+    web={session.role!=='admin' ? 'hidden' : process.env.GEMINI_API_KEY ? 'available' : 'unconfigured'}
     counts={{total:report.total,one:report.one,none:report.none}} entries={entries}/>;
 }

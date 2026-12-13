@@ -58,7 +58,7 @@ export async function searchWiki(person: Target, signal: AbortSignal): Promise<L
   const parents = await entities([...new Set(found.flatMap(relatives))].slice(0,30),'labels');
   return found.map(e => {
     const names = relatives(e).map(id => label(parents[id])).filter(Boolean);
-    return {key:e.id,title:label(e) || person.name, detail:'Nom et année de décès concordants ('+person.death+'). '+
+    return {key:e.id,parents:names.filter((n): n is string => !!n),title:label(e) || person.name, detail:'Nom et année de décès concordants ('+person.death+'). '+
       (names.length ? 'Parents cités par Wikidata · '+names.join(' et ')+'.' : 'Aucun parent identifié dans cette notice.'),
       caution:'Vérifier l’identité et les actes avant de conclure.',
       links:[{label:'Voir sur Wikidata',href:'https://www.wikidata.org/wiki/'+e.id}]};

@@ -1,10 +1,11 @@
 'use client';
 import Link from 'next/link';
 import { useState, useRef, useEffect } from 'react';
-import { researchLinks, type Lead, type Scan, type Target } from '@/lib/discoveries';
+import { PublicResult, SourceResults } from './SourceResults';
+import { researchLinks, type Lead, type Scan, type Target, type WebResult } from '@/lib/discoveries';
 
-type Entry = Target & {token:string; local:Lead[]; scan?:Scan; reviews:Record<string,string>};
-type Props = {start:{id:string;name:string};whole:boolean;counts:{total:number;none:number;one:number};entries:Entry[]};
+type Entry = Target & {known:string[];token:string; local:Lead[]; scan?:Scan; reviews:Record<string,string>};
+type Props = {web:'hidden'|'available'|'unconfigured';start:{id:string;name:string};whole:boolean;counts:{total:number;none:number;one:number};entries:Entry[]};
 const choices = [['kept','Retenir'],['later','À revoir'],['dismissed','Écarter']];
 const allLeads = (p:Entry) => [...p.local,...(p.scan?.leads ?? [])];
 const norm = (s:string) => s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
@@ -16,20 +17,22 @@ async function request(p:Entry, action:Record<string,string>, signal?:AbortSigna
   return data;
 }
 
-export default function Discoveries({start,whole,counts,entries}:Props) {
+export default function Discoveries({start,whole,counts,entries,web}:Props) {
   const [rows,setRows] = useState(entries);
   const [q,setQ] = useState('');
   const [filter,setFilter] = useState('');
   const [status,setStatus] = useState('');
   const [busy,setBusy] = useState('');
   const [recent,setRecent] = useState<string[]>([]);
+  const [includeWeb,setIncludeWeb]=useState(false);
+  const [answers,setAnswers]=useState<Record<string,WebResult|string>>({});
   const [saving,setSaving] = useState(false);
   const [limit,setLimit] = useState(10);
   const controller = useRef<AbortController|null>(null);
   useEffect(()=>()=>controller.current?.abort(),[]);
   const filtered = rows.filter(p => norm(p.name+' '+(p.place||'')).includes(norm(q.trim())) &&
-    (!filter || (filter==='new' ? !p.scan || p.scan.partial : allLeads(p).some(l=>filter==='leads' || p.reviews[l.key]===filter))));
-  const pending = filtered.filter(p=>!p.scan);
+    (!filter || (filter==='new' ? !p.scan?.sources || p.scan.partial : allLeads(p).some(l=>filter==='leads' || p.reviews[l.key]===filter))));
+  const pending = filtered.filter(p=>!p.scan?.sources);
   const batch = (pending.length ? pending : [...filtered].sort((a,b)=>
     (a.scan?.checked || '').localeCompare(b.scan?.checked || ''))).slice(0,10);
   const base = '/decouvertes?root='+encodeURIComponent(start.id);
@@ -42,7 +45,11 @@ export default function Discoveries({start,whole,counts,entries}:Props) {
     const c = new AbortController();
     controller.current = c;
     if (list === batch) setRecent(list.map(p=>p.id));
-    let done=0, failed=0, hits=0;
+    if (filter==='new' || (includeWeb && filter)) { setFilter(''); setLimit(rows.length); setRecent(list.map(p=>p.id)); }
+    let done=0, failed=0, hits=0, webHits=0;
+    const runWeb = web==='available' && includeWeb;
+    setAnswers(old=>Object.fromEntries(Object.entries(old).filter(([id])=>!list.some(p=>p.id===id))));
+    setIncludeWeb(false);
     try {
       for (const p of list) {
         if (c.signal.aborted) break;
@@ -51,11 +58,25 @@ export default function Discoveries({start,whole,counts,entries}:Props) {
         const data = await request(p,{action:'search'},c.signal);
         patch(p.id,row=>({...row,scan:data.scan}));
         if (data.unavailable) failed++;
-        else hits += data.scan.leads.length;
+        hits += (data.scan as Scan).leads.filter(l=>!l.previous).length;
         done++;
+        if (runWeb && !c.signal.aborted) {
+          setStatus('Google Search · '+done+' sur '+list.length+' · '+p.name);
+          try {
+            const {answer}=await request(p,{action:'public-pages'},c.signal);
+            if (answer) webHits++;
+            setAnswers(old=>({...old,[p.id]:answer || 'Aucune réponse accompagnée de sources vérifiables.'}));
+          } catch (error) {
+            if (c.signal.aborted) break;
+            const message=error instanceof Error ? error.message : 'Recherche web indisponible.';
+            setAnswers(old=>({...old,[p.id]:message}));
+          }
+        }
       }
-      setStatus(done+(done>1?' fiches consultées':' fiche consultée')+' · '+hits+(hits>1?' correspondances':' correspondance')+' sur Wikidata.'+
-        (failed ? ' Source indisponible pour '+failed+(failed>1?' fiches.':' fiche.')+' Les pistes antérieures sont conservées.' : ''));
+      setStatus(c.signal.aborted ? 'Recherche arrêtée. Les pistes enregistrées sont conservées.' :
+        done+(done>1?' fiches consultées':' fiche consultée')+' · '+hits+(hits>1?' pistes':' piste')+' dans les trois catalogues.'+
+        (runWeb ? ' Réponses web avec sources · '+webHits+' sur '+done+'.' : '')+
+        (failed ? ' Résultats partiels pour '+failed+(failed>1?' fiches.':' fiche.')+' Les pistes antérieures sont conservées.' : ''));
     } catch (e) {
       setStatus(c.signal.aborted ? 'Recherche arrêtée. Les résultats obtenus sont conservés.' :
         (e instanceof Error ? e.message : 'Recherche interrompue.')+' Fiches traitées · '+done);
@@ -90,9 +111,15 @@ export default function Discoveries({start,whole,counts,entries}:Props) {
           <option value="kept">Retenues</option><option value="later">À revoir</option><option value="dismissed">Écartées</option>
         </select>
         {busy ? <button onClick={()=>controller.current?.abort()}>Arrêter la recherche</button> :
-          <button className="primary-action" disabled={!batch.length || saving} onClick={()=>search(batch)}>Rechercher des pistes ({batch.length})</button>}
+          <button className="primary-action" disabled={!batch.length || saving} onClick={()=>search(batch)}>{includeWeb?'Rechercher avec Google':'Rechercher des pistes'} ({batch.length})</button>}
       </div>
-      <p>Seules les fiches avec nom, prénom et année de décès sont proposées. Au clic, les noms et prénoms sont envoyés à Wikidata, par lots de dix maximum. Les fiches jamais consultées passent en premier.</p>
+      <p>Au clic, Wikidata, Open Archives et la BnF reçoivent uniquement les noms et prénoms des personnes dont le décès est renseigné. Dix fiches maximum par recherche.</p>
+      {web==='unconfigured' && <p>La recherche des pages publiques de Geneanet et FamilySearch via Google n’est pas configurée dans cet environnement. Les liens directs restent disponibles sur chaque fiche.</p>}
+      {web==='available' && <div className="ds-web-option">
+        <label><input type="checkbox" checked={includeWeb} disabled={disabled} onChange={e=>setIncludeWeb(e.target.checked)}/>
+          Inclure les pages publiques de Geneanet et FamilySearch via Google</label>
+        <p>Pour la prochaine recherche uniquement. Gemini reçoit aussi les années et la commune. Le service peut être facturé par Google pour chaque fiche. Les réponses web sont temporaires et la couverture dépend de l’index Google.</p>
+      </div>}
       <p role="status">{status}</p>
     </section>
     <h2>{filtered.length} {filtered.length===1?'fiche':'fiches'} à explorer</h2>
@@ -103,10 +130,11 @@ export default function Discoveries({start,whole,counts,entries}:Props) {
         <header><div>
           <h3><Link href={'/person/'+encodeURIComponent(p.id)}>{p.name}</Link></h3>
           <p>{p.birth || '?'} – {p.death}{p.place && ' · '+p.place} · {p.missing===2?'Parents inconnus':'Un parent à retrouver'}</p>
-        </div><button disabled={disabled} onClick={()=>search([p])}>{busy===p.id?'Recherche…':p.scan?'Relancer':'Rechercher'}</button></header>
-        {p.scan && <small>{new Date(p.scan.checked).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'})} · {p.scan.partial?'Wikidata indisponible':p.scan.leads.length?'Correspondance à vérifier':'Aucune correspondance datée sur Wikidata'}</small>}
+        </div><button disabled={disabled} onClick={()=>search([p])}>{busy===p.id?'Recherche…':includeWeb?'Rechercher avec Google':p.scan?'Relancer':'Rechercher'}</button></header>
+        {p.scan && <SourceResults scan={p.scan} known={p.known}/>}
+        {answers[p.id] && <PublicResult result={answers[p.id]}/>}
         {leads.map(l=><section className="ds-lead" key={l.key}>
-          <div className="ds-origin">{l.key.startsWith('tree-')?'Dans ton arbre':l.key.startsWith('note-')?'Recherche initiale':'Wikidata'}</div>
+          <div className="ds-origin">{l.key.startsWith('tree-')?'Dans ton arbre':l.key.startsWith('note-')?'Recherche initiale':l.source || 'Wikidata'}{l.previous && ' · résultat antérieur'}</div>
           <h4>{l.title}</h4>
           <p>{l.detail}</p>
           {l.caution && <p className="ds-warning">{l.caution}</p>}
