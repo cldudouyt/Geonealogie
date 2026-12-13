@@ -1,10 +1,12 @@
+import { alsaceResearch } from './research-alsace';
+
 // Only historical records. Stable keys identify an individual proposed change, never an entire batch.
 type Ref = [title: string, url: string];
 type Parent = { kind: 'parent'; sex: 'M' | 'F'; given: string; surname: string; existing?: string };
 type DateChange = { kind: 'date'; field: 'birthDateRaw' | 'deathDateRaw'; from: string; to: string };
 type Archive = { kind: 'archive'; title: string; image?: string; license?: string };
 export type Proposal = {
-  key: string; target: string; name: string; hold?: string; detail: string; caution: string; refs: Ref[];
+  key: string; batch?: string; target: string; name: string; hold?: string; detail: string; caution: string; refs: Ref[];
 } & (Parent | DateChange | Archive);
 
 const geneanet = (label: string, query: string): Ref => [label, 'https://gw.geneanet.org/' + query];
@@ -41,6 +43,7 @@ const museum: Ref = ['Bibliothèque des Arts décoratifs · DUDO 1–30','https:
 const caridad = {target:'66',name:'Caridad Eustacia María DEL RIO HERNANDEZ'};
 
 export const catalog: Proposal[] = [
+  ...alsaceResearch.map(p=>({...p, batch:'alsace'})),
   { key:'ledos-father', ...joseph, kind:'parent', given:'Eugène Laurent', surname:'LEDOS', sex:'M',
     detail:ledos, caution:normandy, refs:[military,index,wedding] },
   { key:'ledos-mother', ...joseph, kind:'parent', given:'Octavie', surname:'PIQUOT', sex:'F',
