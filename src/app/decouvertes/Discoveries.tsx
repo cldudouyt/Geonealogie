@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useSession } from '@/components/SessionContext';
 import { useState, useRef, useEffect } from 'react';
 import { PublicResult, SourceResults } from './SourceResults';
 import { researchLinks, type Lead, type Scan, type Target, type WebResult } from '@/lib/discoveries';
@@ -18,6 +19,7 @@ async function request(p:Entry, action:Record<string,string>, signal?:AbortSigna
 }
 
 export default function Discoveries({start,whole,counts,entries,web}:Props) {
+  const { isAdmin } = useSession();
   const [rows,setRows] = useState(entries);
   const [q,setQ] = useState('');
   const [filter,setFilter] = useState('');
@@ -93,15 +95,14 @@ export default function Discoveries({start,whole,counts,entries,web}:Props) {
   }
   return <main className="discover">
     <Link href={'/tree?focus='+encodeURIComponent(start.id)}>← Retour à l’arbre</Link>
-    <p className="folio-kicker">Carnet de recherche</p>
-    <h1>Découvertes</h1>
+    <div className="ds-title">
+      <h1>Découvertes</h1>
+      {isAdmin && <Link className="ds-proposals" href="/decouvertes/validation">Propositions <span aria-hidden="true">→</span></Link>}
+    </div>
+    {isAdmin ? <p>Dans <strong>Propositions</strong>, vérifie les filiations, les dates et les documents avant de les ajouter à l’arbre.</p> :
+      <p>La rubrique <strong>Propositions</strong> est réservée aux administrateurs. Tu peux conserver des pistes dans ton carnet de recherche.</p>}
+    <h2>Carnet de recherche</h2>
     <p>Retrouve les parents manquants. Les pistes que tu retiens restent dans ton carnet, sans modifier l’arbre.</p>
-    {web!=='hidden' && <div className="ds-lead review-open">
-      <div className="ds-origin">Validation familiale</div>
-      <h3>Filiations, dates et documents</h3>
-      <p>Consulte les recoupements et leurs sources. Seule ta confirmation applique une proposition.</p>
-      <Link href="/decouvertes/validation">Examiner les propositions →</Link>
-    </div>}
     <nav aria-label="Périmètre">
       <Link aria-current={!whole?'page':undefined} href={base}>Ancêtres de {start.name}</Link>
       <Link aria-current={whole?'page':undefined} href={base+'&scope=all'}>Tout l’arbre</Link>

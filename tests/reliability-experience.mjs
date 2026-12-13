@@ -32,6 +32,23 @@ try {
   const mobile = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `overflow ${page.url()}`);
   assert.equal((await context.request.get(base + '/api/export/backup')).status(), 401);
   await login('qa-admin');
+  const menu = page.getByRole('dialog', { name: 'Toutes les rubriques' });
+  const plus = page.getByRole('button', { name: 'Plus', exact: true });
+  const proposals = page.getByRole('heading', { name: 'Propositions', level: 1 });
+  await plus.click();
+  await menu.getByRole('link', { name: 'Découvertes' }).click();
+  const entry = page.locator('main').getByRole('link', { name: 'Propositions', exact: true });
+  await entry.waitFor();
+  assert.ok(await entry.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+  await entry.click();
+  await proposals.waitFor();
+  await mobile();
+  await page.goto(base + '/');
+  await plus.click();
+  await menu.getByRole('link', { name: 'Propositions', exact: true }).click();
+  await proposals.waitFor();
+  await page.goto(base + '/');
+  console.log('PASS mobile proposals from Discoveries and menu');
   await page.getByLabel('Retrouver une personne').fill('Camille'); await page.getByRole('button', { name: 'Rechercher', exact: true }).click(); await page.waitForURL(/search\?q=Camille/); await mobile();
   await page.locator('main a[href="/person/qa-person"]').waitFor();
   assert.equal(archiveRequests, 0, 'internal search must not query external archives');
@@ -130,7 +147,7 @@ try {
   for (let round = 0; round < Number(process.env.QA_REPEAT || 1); round++) for (const route of ['/admin','/admin/privacy','/anomalies','/','/tree','/map','/network','/anniversaires','/relation','/timeline','/stats','/doublons','/feedback','/feedback/new','/person/new','/admin/geocode','/admin/feedback']) { const response = await page.goto(base + route); assert.equal(response.status(), 200, route); await page.waitForLoadState('networkidle'); await mobile(); console.log('PASS route', route); }
   await mkdir('/tmp/geonealogie-screens', { recursive: true }); await page.screenshot({ path: '/tmp/geonealogie-screens/home-reliability-mobile.png', fullPage: true });
   await context.clearCookies(); await login('qa-reader');
-  for (const route of ['/admin','/history','/api/export/backup','/api/admin/backup-photo?id=qa-person']) assert.equal((await context.request.get(base + route)).status(), 403);
+  for (const route of ['/admin','/history','/decouvertes/validation','/api/export/backup','/api/admin/backup-photo?id=qa-person']) assert.equal((await context.request.get(base + route)).status(), 403);
   assert.equal((await context.request.patch(base + '/api/persons/qa-person/narrative', { data: { text: 'forbidden' } })).status(), 403);
   assert.equal((await context.request.post(base + '/api/ai', { data: { mode: 'chat', message: 'Synthetic QA' } })).status(), 403);
   await context.clearCookies();
