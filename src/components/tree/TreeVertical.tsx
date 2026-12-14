@@ -4,7 +4,8 @@ import { createContext, useContext, Fragment, useLayoutEffect, useMemo, useRef, 
 import { useRouter } from 'next/navigation';
 import type { TreeData, TreeNode } from '@/lib/types';
 
-import { spousesOutsideLine, spouseLabel } from './ancestor-spouses';
+import { unionColors, unionLabels, type UnionKind } from '@/lib/unions';
+import { spousesOutsideLine, spouseLabel, type TreePartner } from './ancestor-spouses';
 
 const NARROW_QUERY = '(max-width: 639.98px)';
 
@@ -249,10 +250,10 @@ interface FamilyView {
   parents: TreeNode[];
   paternal: CoupleGroup[][];
   maternal: CoupleGroup[][];
-  spouses: TreeNode[];
+  spouses: TreePartner[];
   siblings: TreeNode[];
   descendantLevels: TreeNode[][];
-  extraSpouses: Map<string, TreeNode[]>;
+  extraSpouses: Map<string, TreePartner[]>;
   upParents: Map<string, TreeNode[]>;
   childToParents: Map<string, string[]>;
   spouseMap: Map<string, string[]>;
@@ -330,7 +331,7 @@ function deriveFamily({ nodes, links, rootId }: TreeData, focusId: string): Fami
     frontierDown = level.map(p => p.id);
   }
 
-  const spouses = byIds(spouseMap.get(focusNode.id) ?? []);
+  const spouses = spousesOutsideLine({ nodes, links, rootId }, new Set([focusNode.id])).get(focusNode.id) ?? [];
   const siblings = byIds(parents.flatMap(p => parentToChildren.get(p.id) ?? []).filter(id => id !== focusNode.id));
 
   const extraSpouses = spousesOutsideLine({ nodes, links, rootId }, new Set([...seenUp, ...seenDown, ...spouses.map(p => p.id)]));
@@ -429,7 +430,7 @@ function CardGrid({ persons, onNav, isSibling, descendants }: { persons: TreeNod
   );
 }
 
-const ExtraSpouses = createContext(new Map<string, TreeNode[]>());
+const ExtraSpouses = createContext(new Map<string, TreePartner[]>());
 const PARTNER_HEIGHT = 62;
 
 function PartnerLinks({ person, onNav, desktop = false }: {
@@ -448,7 +449,7 @@ function PartnerLinks({ person, onNav, desktop = false }: {
       style={{
         display: 'block', width: '100%', minHeight: 46, height: desktop ? PARTNER_HEIGHT - 4 : undefined,
         padding: '4px 6px', borderRadius: 10, border: '1px dashed #9dac9b',
-        background: '#f1f5ee', color: '#264c3b', cursor: 'pointer', textAlign: 'center',
+        ...unionColors(partner.kind), cursor: 'pointer', textAlign: 'center',
         fontSize: 13, fontWeight: 600, lineHeight: 1.22, overflowWrap: 'anywhere',
       }}>
       <span style={{ display: 'block', fontSize: 11, fontWeight: 400, overflow: 'hidden',
@@ -652,14 +653,15 @@ function MobileTree({ family, onNav }: { family: FamilyView; onNav: (id: string)
       {spouses.length > 0 && (
         <>
           <Branches from={['C']} to={['C']} height={18} dashed />
-          <div style={{ ...MOBILE_LABEL, margin: '0 0 8px' }}>{spouses.length > 1 ? 'Conjoints' : 'Conjoint'} de {focusFirst}</div>
-          {spouses.length === 1 ? (
-            <div style={{ width: 'calc(50% - 5px)', margin: '0 auto' }}>
-              <PersonCard person={spouses[0]} isCenter={false} fluid onClick={() => onNav(spouses[0].id)} />
-            </div>
-          ) : (
-            <CardGrid persons={spouses} onNav={onNav} />
-          )}
+          <div style={{ ...MOBILE_LABEL, margin: '0 0 8px' }}>Unions et relations de {focusFirst}</div>
+          <div style={spouses.length === 1 ? { width: 'calc(50% - 5px)', margin: '0 auto' } : TWO_COL}>
+            {spouses.map(partner => <div key={partner.id} style={{ minWidth: 0 }}>
+              <p style={{ ...unionColors(partner.kind), textAlign: 'center', fontSize: 12, padding: 4, borderRadius: 8, marginBottom: 4 }}>
+                {unionLabels[partner.kind]}
+              </p>
+              <PersonCard person={partner} isCenter={false} fluid onClick={() => onNav(partner.id)} />
+            </div>)}
+          </div>
         </>
       )}
 
@@ -706,7 +708,7 @@ type CardKind = 'focus' | 'kin' | 'sibling' | 'stub';
 interface DeskCard { showPartners?: boolean; person: TreeNode; x: number; y: number; size: CardSize; kind: CardKind }
 interface DeskBox { x: number; y: number; w: number; h: number; caption: string; captionW: number; align: 'left' | 'center' }
 interface DeskLine { pts: Pt[]; dashed?: boolean }
-interface DeskText { x: number; y: number; text: string; w: number }
+interface DeskText { kind?: UnionKind; x: number; y: number; text: string; w: number }
 interface DeskLayout {
   width: number;
   height: number;
@@ -896,7 +898,6 @@ function layoutDesktop(family: FamilyView): DeskLayout {
     lines.push({ pts: drop(start, [n.x, childTop], elbowY) });
   }
 
-  const focusFirst = firstName(focusNode.displayName);
   const midY = focusY + FOCUS_SIZE.h / 2;
   let edge = focusX + FOCUS_SIZE.w / 2;
   for (const sp of spouses) {
@@ -904,7 +905,7 @@ function layoutDesktop(family: FamilyView): DeskLayout {
     const cy = focusY + (FOCUS_SIZE.h - KIN_SIZE.h) / 2;
     lines.push({ pts: [[edge, midY], [left, midY]], dashed: true });
     cards.push({ person: sp, x: left, y: cy, size: KIN_SIZE, kind: 'kin' });
-    notes.push({ x: left, y: cy - 20, w: KIN_SIZE.w, text: `Conjoint de ${focusFirst}` });
+    notes.push({ x: left, y: cy - 24, w: KIN_SIZE.w, text: unionLabels[sp.kind], kind: sp.kind });
     edge = left + KIN_SIZE.w;
     blockBottom = Math.max(blockBottom, cy + KIN_SIZE.h);
   }
@@ -1125,7 +1126,7 @@ function DesktopTree({
         </span>
       ))}
       {notes.map((t, i) => (
-        <div key={`note-${i}`} style={{ ...NOTE_STYLE, left: t.x, top: t.y, width: t.w }}>{t.text}</div>
+        <div key={`note-${i}`} style={{ ...NOTE_STYLE, left: t.x, top: t.y, width: t.w, ...(t.kind && { ...unionColors(t.kind), height: 20, lineHeight: '20px', borderRadius: 8, textAlign: 'center', fontSize: 12 }) }}>{t.text}</div>
       ))}
       {cards.map((c, i) => (
         <div key={`${c.kind}-${c.person.id}-${i}`} style={{ position: 'absolute', left: c.x, top: c.y, zIndex: c.kind === 'focus' ? 2 : 1 }}>

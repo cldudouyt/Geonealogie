@@ -1,3 +1,4 @@
+import { unionLabels, unionDetails, unionKind } from '@/lib/unions';
 import { getPerson, getParents, getChildren, getSpouses, getSiblings } from '@/lib/gedcom-store';
 import type { PersonRecord } from '@/lib/gedcom-store';
 import { notFound } from 'next/navigation';
@@ -105,15 +106,16 @@ export default async function PrintPage({ params }: Props) {
 
         {spouses.length > 0 && (
           <>
-            <h2>Conjoint(s)</h2>
+            <h2>Unions et relations</h2>
             <table>
-              <thead><tr><th>Nom</th><th>Naissance</th><th>Mariage</th><th>Décès</th></tr></thead>
+              <thead><tr><th>Nom</th><th>Naissance</th><th>Relation</th><th>Décès</th></tr></thead>
               <tbody>
                 {spouses.map(s => s.person && (
                   <tr key={s.familyId}>
                     <td>{(s.person as PersonRecord).displayName}</td>
                     <td>{(s.person as PersonRecord).birthDateRaw || '—'}</td>
-                    <td>{s.alternatives ? 'À vérifier · '+s.alternatives.map(u=>[u.marriageDateRaw,u.marriagePlace,u.divorceDateRaw && 'Divorce le '+u.divorceDateRaw].filter(Boolean).join(' — ') || 'Union non datée').join(' / ') : [s.marriageDateRaw,s.marriagePlace].filter(Boolean).join(' — ') || '—'}</td>
+                    <td>{s.alternatives ? 'À vérifier · '+s.alternatives.map(u=>[unionLabels[unionKind(u)],unionDetails(u)].filter(Boolean).join(' · ')).join(' / ') : [unionLabels[s.kind],unionDetails(s)].filter(Boolean).join(' · ')}
+                      {s.reference && <div><small>{s.reference.title} — {s.reference.note}</small></div>}</td>
                     <td>{(s.person as PersonRecord).deathDateRaw || '—'}</td>
                   </tr>
                 ))}

@@ -13,7 +13,11 @@ export default function LoginPage() {
     const params = new URLSearchParams(window.location.search);
     const lot = params.get('lot');
     const focus = params.get('focus');
-    if (lot === 'gros-mercader' || lot === 'rita') window.location.assign('/decouvertes/validation?lot=' + lot);
+    const person = params.get('person');
+    const tab = params.get('tab');
+    if (person && /^[a-zA-Z0-9_-]+$/.test(person)) {
+      window.location.assign('/person/' + person + (tab === 'famille' || tab === 'sources' ? '?tab=' + tab : ''));
+    } else if (lot === 'gros-mercader' || lot === 'rita') window.location.assign('/decouvertes/validation?lot=' + lot);
     else window.location.assign(focus ? '/tree?focus=' + encodeURIComponent(focus) : '/');
   }, [state?.success]);
 

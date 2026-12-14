@@ -1,5 +1,6 @@
+import { unionLabels } from '@/lib/unions';
 import { NextResponse } from 'next/server';
-import { getStore, getAllPersons } from '@/lib/gedcom-store';
+import { getStore, getAllPersons, getSpouses } from '@/lib/gedcom-store';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -35,9 +36,9 @@ async function getFocusNetwork(focusId: string) {
     edges.push({ source: focusId, target: personId });
   };
 
-  const spouseRels = store.spouseRelations.get(focusId) || [];
+  const spouseRels = await getSpouses(focusId);
   for (const rel of spouseRels) {
-    addRelated(rel.spouseId, 'Conjoint(e)');
+    if (rel.person) addRelated(rel.person.id, unionLabels[rel.kind]);
   }
 
   const parentIds = store.childToParents.get(focusId) || [];

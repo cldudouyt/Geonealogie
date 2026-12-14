@@ -3,6 +3,8 @@
  * Parses the GEDCOM file once at startup and caches all data.
  */
 import fs from 'fs';
+import { unionKind, type UnionFields } from './unions';
+import { unionReference } from './union-references';
 import path from 'path';
 import { readGedcom } from 'read-gedcom';
 import { reconcileFamilies, type UnionFacts } from './gedcom/family-reconciliation';
@@ -60,7 +62,7 @@ export interface PersonRecord {
   marriedSurnames: string[]; // reserved for explicit GEDCOM married-name records (none present in current file)
 }
 
-export interface FamilyRecord {
+export interface FamilyRecord extends UnionFields {
   id: string;
   husbandId?: string;
   wifeId?: string;
@@ -72,7 +74,7 @@ export interface FamilyRecord {
   divorceDateRaw?: string;
 }
 
-interface SpouseRelEntry {
+interface SpouseRelEntry extends UnionFields {
   alternatives?: UnionFacts[];
   spouseId: string;
   familyId: string;
@@ -392,6 +394,14 @@ async function buildStore(): Promise<GedcomStore> {
     const divorceDateRaw = getVal(div?.get('DATE')) || undefined;
     const divorceDate = normalizeDate(divorceDateRaw);
 
+    const other = fam.get('EVEN').arraySelect().find(event => getVal(event.get('TYPE')) === 'Autre union officielle');
+    const union = {
+      unionStatus: getVal(fam.get('_UST')),
+      hasMarriage: marr.arraySelect().length > 0 && getVal(marr) !== 'N',
+      hasDivorce: div.arraySelect().length > 0 && getVal(div) !== 'N',
+      otherUnionDate: getVal(other?.get('DATE')),
+      otherUnionPlace: getVal(other?.get('PLAC')),
+    };
     const childrenIds: string[] = [];
     for (const childNode of (fam.getChild()?.arraySelect() || [])) {
       const childId = stripXref(getVal(childNode));
@@ -399,19 +409,19 @@ async function buildStore(): Promise<GedcomStore> {
     }
 
     families.set(famId, {
-      id: famId, husbandId: husbId, wifeId, childrenIds,
+      id: famId, husbandId: husbId, wifeId, childrenIds, ...union,
       marriageDate, marriageDateRaw, marriagePlace,
       divorceDate, divorceDateRaw,
     });
 
     // Build relationships
     if (husbId && wifeId) {
-      const entry: SpouseRelEntry = { spouseId: wifeId, familyId: famId, marriageDate, marriageDateRaw, marriagePlace, divorceDate, divorceDateRaw };
+      const entry: SpouseRelEntry = { spouseId: wifeId, familyId: famId, ...union, marriageDate, marriageDateRaw, marriagePlace, divorceDate, divorceDateRaw };
       const h = spouseRelations.get(husbId) || [];
       h.push(entry);
       spouseRelations.set(husbId, h);
 
-      const entry2: SpouseRelEntry = { spouseId: husbId, familyId: famId, marriageDate, marriageDateRaw, marriagePlace, divorceDate, divorceDateRaw };
+      const entry2: SpouseRelEntry = { spouseId: husbId, familyId: famId, ...union, marriageDate, marriageDateRaw, marriagePlace, divorceDate, divorceDateRaw };
       const w = spouseRelations.get(wifeId) || [];
       w.push(entry2);
       spouseRelations.set(wifeId, w);
@@ -817,13 +827,17 @@ async function applyOverrides(s: GedcomStore): Promise<void> {
   for (const records of reconcileFamilies(s.families)) {
     const f = records[0];
     const a = f.husbandId!, b = f.wifeId!;
-    const alternatives = records.length > 1 ? records.map(({marriageDateRaw, marriagePlace, divorceDateRaw}) =>
-      ({marriageDateRaw, marriagePlace, divorceDateRaw})) : undefined;
+    const alternatives = records.length > 1 ? records.map(({marriageDateRaw, marriagePlace, divorceDateRaw, unionStatus, hasMarriage, hasDivorce, otherUnionDate}) =>
+      ({marriageDateRaw, marriagePlace, divorceDateRaw, unionStatus, hasMarriage, hasDivorce, otherUnionDate})) : undefined;
     for (const [id, partner] of [[a,b],[b,a]]) {
       for (const rel of s.spouseRelations.get(id) ?? []) {
         if (rel.spouseId !== partner) continue;
         rel.familyId = f.id;
         rel.alternatives = alternatives;
+        rel.unionStatus = records.every(r=>r.unionStatus===f.unionStatus) ? f.unionStatus : undefined;
+        rel.hasMarriage = records.every(r=>r.hasMarriage);
+        rel.hasDivorce = records.every(r=>r.hasDivorce);
+        rel.otherUnionDate = records.every(r=>r.otherUnionDate===f.otherUnionDate) ? f.otherUnionDate : undefined;
         // Don't expose a disputed date as established to timelines and searches.
         for (const key of ['marriageDateRaw','marriageDate','marriagePlace','divorceDateRaw','divorceDate'] as const) {
           rel[key] = records.every(record=>record[key]===f[key]) ? f[key] : undefined;
@@ -926,6 +940,10 @@ export async function getSpouses(id: string) {
     person: s.persons.get(rel.spouseId),
     familyId: rel.familyId,
     alternatives: rel.alternatives,
+    kind: unionKind(rel, unionReference(rel.familyId, id, rel.spouseId)?.tentative),
+    reference: unionReference(rel.familyId, id, rel.spouseId),
+    unionStatus: rel.unionStatus,
+    otherUnionDate: rel.otherUnionDate,
     marriageDate: rel.marriageDate,
     marriageDateRaw: rel.marriageDateRaw,
     marriagePlace: rel.marriagePlace,
@@ -1026,12 +1044,12 @@ export async function getTreeCentered(rootId: string, generations = 2): Promise<
   const links: TreeLink[] = [];
   const linkSet = new Set<string>();
 
-  const addLink = (source: string, target: string, type: TreeLink['type']) => {
+  const addLink = (source: string, target: string, type: TreeLink['type'], union?: TreeLink['union']) => {
     const key = `${source}-${target}-${type}`;
     const rkey = `${target}-${source}-${type}`;
     if (!linkSet.has(key) && !linkSet.has(rkey)) {
       linkSet.add(key);
-      links.push({ source, target, type });
+      links.push(union ? { source, target, type, union } : { source, target, type });
     }
   };
 
@@ -1040,7 +1058,7 @@ export async function getTreeCentered(rootId: string, generations = 2): Promise<
       if (nodeIds.has(parentId)) addLink(parentId, id, 'parent');
     }
     for (const rel of (s.spouseRelations.get(id) || [])) {
-      if (nodeIds.has(rel.spouseId)) addLink(id, rel.spouseId, 'spouse');
+      if (nodeIds.has(rel.spouseId)) addLink(id, rel.spouseId, 'spouse', unionKind(rel, unionReference(rel.familyId, id, rel.spouseId)?.tentative));
     }
     const person = s.persons.get(id);
     if (person) {

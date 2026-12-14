@@ -112,14 +112,20 @@ export async function GET() {
     for (const childId of fam.childrenIds) {
       lines.push(`1 CHIL @${childId}@`);
     }
-    if (fam.marriageDateRaw || fam.marriagePlace) {
+    if (fam.unionStatus) lines.push('1 _UST ' + fam.unionStatus);
+    if (fam.otherUnionDate || fam.otherUnionPlace) {
+      lines.push('1 EVEN', '2 TYPE Autre union officielle');
+      if (fam.otherUnionDate) lines.push('2 DATE ' + gedDate(fam.otherUnionDate));
+      if (fam.otherUnionPlace) lines.push('2 PLAC ' + fam.otherUnionPlace);
+    }
+    if (fam.hasMarriage || fam.marriageDateRaw || fam.marriagePlace) {
       lines.push('1 MARR');
       if (fam.marriageDateRaw) lines.push(`2 DATE ${gedDate(fam.marriageDateRaw)}`);
       if (fam.marriagePlace) lines.push(`2 PLAC ${fam.marriagePlace}`);
     }
-    if (fam.divorceDateRaw) {
+    if (fam.hasDivorce || fam.divorceDateRaw) {
       lines.push('1 DIV');
-      lines.push(`2 DATE ${gedDate(fam.divorceDateRaw)}`);
+      if (fam.divorceDateRaw) lines.push(`2 DATE ${gedDate(fam.divorceDateRaw)}`);
     }
   }
 
