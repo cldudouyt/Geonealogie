@@ -24,7 +24,7 @@ const year = (value?: string) => { const found = value?.match(/\d{4}/); return f
 test('documentation found online only concerns people who died before 2000 and always names its source', async () => {
   const queue = await researchQueue();
   const batch = queue.items.filter(p => p.batch === 'web3');
-  assert.equal(batch.length, 18);
+  assert.equal(batch.length, 53);
   const graph = await getStore();
   for (const item of batch) {
     assert.equal(item.kind, 'archive', item.key);
@@ -36,7 +36,7 @@ test('documentation found online only concerns people who died before 2000 and a
     assert.ok(item.refs.every(([label, url]) => label.length > 5 && url.startsWith('https://')), item.key);
     assert.match(item.caution, /vérifier|confirmer|probable|possible|non |sans |extrait|arbres?|homonyme|écart|écrit/i, `${item.key}: la prudence ne dit rien d’utile`);
   }
-  assert.equal(batch.filter(p => p.status === 'pending').length, 18);
+  assert.equal(batch.filter(p => p.status === 'pending').length, 53);
 });
 
 test('accepting a document adds an unverified, archived source to the right record only', async () => {
@@ -53,5 +53,5 @@ test('accepting a document adds an unverified, archived source to the right reco
   const queue = await researchQueue();
   assert.equal(queue.items.find(p => p.key === 'doc-605')!.status, 'accepted');
   await assert.rejects(decide('doc-605', 'accept', queue.revision, 'QA'), /incompatible|traitée/);
-  assert.equal(queue.items.filter(p => p.batch === 'web3' && p.status === 'pending').length, 16);
+  assert.equal(queue.items.filter(p => p.batch === 'web3' && p.status === 'pending').length, 51);
 });
