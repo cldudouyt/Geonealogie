@@ -26,7 +26,7 @@ export default function QueueView(initial:Queue) {
   const [error,setError] = useState('');
   const lot = useSearchParams().get('lot');
   const priority = lot==='gros-mercader';
-  const checks = ['copies-gros','copies-ramon','jeanne-1977','henriette-1820'];
+  const checks = ['cycle-weill','cycle-levy','cycle-trenel','copies-gros','copies-ramon','jeanne-1977','henriette-1820'];
   const batch = lot==='erreurs' ? {id:lot, title:'Corrections à vérifier'} : lot==='rita' ? {id:lot, title:'Rita Marina et Pablo Mercader Marina'} : priority ? {id:lot, title:'Gros et Mercader'} : batches.find(b=>b.id===lot);
   const selection = lot==='erreurs' ? checks.flatMap(key=>items.filter(p=>p.key===key)) : lot==='rita' ? items.filter(p=>p.key==='rita') : priority ? ['copies-gros','copies-ramon'].flatMap(key=>items.filter(p=>p.key===key)) : batch ? items.filter(p=>p.batch===batch.id) : items;
   const rows = selection.filter(p=>p.status===tab && (!kind || p.kind===kind));
@@ -86,7 +86,7 @@ export default function QueueView(initial:Queue) {
       !rows.length && (priority && tab==='pending' && selection.every(p=>p.status==='accepted') ?
       <p>Les deux corrections sont validées. <Link href="/history">Consulter l’historique</Link></p> : <p>Aucune proposition dans cette sélection.</p>)}
     {rows.map(p=><article key={p.key} aria-label={p.name+' · '+p.title}>
-      <div className="ds-origin">{p.kind==='merge' ? types.merge : <>{p.kind==='archive' && p.image ? 'Photographie' : types[p.kind]} · {p.hasTarget ? <Link href={'/person/'+p.target}>{p.name}</Link> : p.name}</>}</div>
+      <div className="ds-origin">{p.kind==='merge' ? (p.separate?.length ? 'Séparation de fiches' : types.merge) : <>{p.kind==='archive' && p.image ? 'Photographie' : types[p.kind]} · {p.hasTarget ? <Link href={'/person/'+p.target}>{p.name}</Link> : p.name}</>}</div>
       <h3>{p.title}</h3>
       {p.kind==='archive' && p.image && <ArchiveVisual title={p.title} image={p.image} url={p.refs[0][1]} credit={p.refs[0][0]} license={p.license}/>}
       {p.kind==='merge' && p.merge && tab!=='accepted' && tab!=='dismissed' && <div className="review-merge">
