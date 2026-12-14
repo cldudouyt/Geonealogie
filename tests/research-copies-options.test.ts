@@ -59,3 +59,44 @@ test('the second HAUSER option keeps Gilberte as the mother and excludes the fir
   assert.match(renee.reason, /déjà été fusionnées/);
   await assert.rejects(decide('copies-hauser-renee', 'accept', (await researchQueue()).revision, 'QA'), /incompatible|traitée/);
 });
+
+test('after approvals both spouses, the profile, sources and the GEDCOM agree',async()=>{
+  const g=await getStore();
+  for (const [a,b,date] of [['100','641','13 DEC 1906'],['101','871','22 APR 1897'],
+      ['438','533','27 FEB 1765'],['1011','102','25 JUN 1914']]) {
+    const left=g.spouseRelations.get(a)?.find(s=>s.spouseId===b);
+    const right=g.spouseRelations.get(b)?.find(s=>s.spouseId===a);
+    assert.equal(left?.marriageDateRaw,date);
+    assert.equal(right?.marriageDateRaw,date);
+    assert.equal(left?.marriagePlace,right?.marriagePlace);
+    assert.equal(left?.familyId,right?.familyId);
+    assert.ok(g.families.has(left!.familyId));
+  }
+  for(const [a,b] of [['99','173'],['97','98'],['63','399']]){
+    const left=g.spouseRelations.get(a)?.find(s=>s.spouseId===b);
+    const right=g.spouseRelations.get(b)?.find(s=>s.spouseId===a);
+    assert.equal(left?.marriageDateRaw,undefined);
+    assert.equal(left?.alternatives?.length,2);
+    assert.deepEqual(left?.alternatives,right?.alternatives);
+  }
+  const state=await loadOverrides();
+  const {GET}=await import('../src/app/api/export/gedcom/route');
+  const ged=(await (await GET()).text()).replaceAll('\r','');
+  const entries=ged.split(/^0 /m);
+  const families=entries.filter(s=>/^@[^@]+@ FAM\n/.test(s));
+  assert.equal(families.length,g.families.size);
+  assert.equal(new Set(families.map(s=>s.slice(s.indexOf(' FAM')))).size,families.length);
+  const coriat=families.filter(f=>f.includes('1 HUSB @641@') && f.includes('1 WIFE @100@'));
+  assert.equal(coriat.length,1);
+  assert.match(coriat[0],/2 DATE 13 DEC 1906/);
+  assert.match(coriat[0],/1 CHIL @109@/);
+  assert.match(coriat[0],/1 CHIL @110@/);
+  for(const [id,extra] of [['97','Industriel'], ['531','Rabbin de Marmoutier, brocanteur']]){
+    const p=g.persons.get(id)!;
+    assert.ok(p.occupations.includes(extra));
+    assert.equal(new Set(p.occupations).size,p.occupations.length);
+    assert.ok(state.persons[id].sources?.some(s=>s.event==='Profession'&&s.reference.includes(extra)));
+    const block=entries.find(s=>s.startsWith('@'+id+'@ INDI'))!;
+    for(const job of p.occupations) assert.ok(block.includes('1 OCCU '+job+'\n'));
+  }
+});

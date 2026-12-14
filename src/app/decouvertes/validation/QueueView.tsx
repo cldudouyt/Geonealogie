@@ -25,8 +25,9 @@ export default function QueueView(initial:Queue) {
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const lot = useSearchParams().get('lot');
-  const batch = batches.find(b=>b.id===lot);
-  const selection = batch ? items.filter(p=>p.batch===batch.id) : items;
+  const priority = lot==='gros-mercader';
+  const batch = priority ? {id:lot, title:'Gros et Mercader'} : batches.find(b=>b.id===lot);
+  const selection = priority ? ['copies-gros','copies-ramon'].flatMap(key=>items.filter(p=>p.key===key)) : batch ? items.filter(p=>p.batch===batch.id) : items;
   const rows = selection.filter(p=>p.status===tab && (!kind || p.kind===kind));
   async function submit(p:Queue['items'][number],action:Decision) {
     setError(''); setMessage('');
@@ -50,6 +51,8 @@ export default function QueueView(initial:Queue) {
         <Link href="/decouvertes/validation">Tout afficher</Link></> :
         batches.map(b=><Link key={b.id} href={'/decouvertes/validation?lot='+b.id}>{b.title} · {items.filter(p=>p.batch===b.id).length} propositions →</Link>)}
     </div>
+    {priority && <p>Chaque correction est indépendante. Les deux hypothèses sur la famille Hauser restent en dehors de cette sélection.</p>}
+    {batch?.id==='copies' && <div className="ds-links"><Link href="/decouvertes/validation?lot=gros-mercader">Examiner séparément Gros et Mercader →</Link></div>}
     {batch?.id==='copies' && <details className="review-change" open>
       <summary>Pourquoi ces propositions ?</summary>
       <p>Le fichier d’origine contient plusieurs exemplaires de mêmes familles. D’anciennes fusions ont regroupé des enfants sans toujours regrouper leurs parents : {coverage.ambiguous.length} fiches ont aujourd’hui plus de deux parents.</p>
@@ -75,7 +78,8 @@ export default function QueueView(initial:Queue) {
       <Link href="/history">Historique et annulation</Link>
     </div>
     <p role="status" className="review-result">{message}</p>
-    {!rows.length && <p>Aucune proposition dans cette sélection.</p>}
+    {!rows.length && (priority && tab==='pending' && selection.every(p=>p.status==='accepted') ?
+      <p>Les deux corrections sont validées. <Link href="/history">Consulter l’historique</Link></p> : <p>Aucune proposition dans cette sélection.</p>)}
     {rows.map(p=><article key={p.key} aria-label={p.name+' · '+p.title}>
       <div className="ds-origin">{p.kind==='merge' ? types.merge : <>{p.kind==='archive' && p.image ? 'Photographie' : types[p.kind]} · {p.hasTarget ? <Link href={'/person/'+p.target}>{p.name}</Link> : p.name}</>}</div>
       <h3>{p.title}</h3>
@@ -107,7 +111,7 @@ export default function QueueView(initial:Queue) {
         <div className="ds-controls">
           <strong>{p.title}</strong>
           {p.kind==='merge' ?
-            <p>{p.merge?.extra ? p.merge.extra+' fiches en double seront remplacées par la fiche conservée. ' : ''}Tout est appliqué d’un seul bloc, visible par la famille, et annulable depuis l’historique tant qu’aucune autre modification n’a été faite.</p> :
+            <p>{p.merge?.extra ? p.merge.extra+' fiches en double seront regroupées avec les fiches indiquées. ' : ''}Tout est appliqué d’un seul bloc, visible par la famille, et annulable depuis l’historique tant qu’aucune autre modification n’a été faite.</p> :
             <p>Ce changement et ses références seront enregistrés {p.kind==='sibling'?'sur les quatre fiches':p.kind==='parent'?'sur les deux fiches':'sur la fiche'} et visibles par la famille.</p>}
           <div className="ds-review"><button className="primary-action" disabled={busy} onClick={()=>submit(p,'accept')}>{busy?'Enregistrement…':'Confirmer et appliquer'}</button>
             <button disabled={busy} onClick={()=>setConfirmation('')}>Annuler</button></div>

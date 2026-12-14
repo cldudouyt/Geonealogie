@@ -113,7 +113,7 @@ export default async function PrintPage({ params }: Props) {
                   <tr key={s.familyId}>
                     <td>{(s.person as PersonRecord).displayName}</td>
                     <td>{(s.person as PersonRecord).birthDateRaw || '—'}</td>
-                    <td>{s.marriageDateRaw ? `${s.marriageDateRaw}${s.marriagePlace ? ` — ${s.marriagePlace}` : ''}` : '—'}</td>
+                    <td>{s.alternatives ? 'À vérifier · '+s.alternatives.map(u=>[u.marriageDateRaw,u.marriagePlace,u.divorceDateRaw && 'Divorce le '+u.divorceDateRaw].filter(Boolean).join(' — ') || 'Union non datée').join(' / ') : [s.marriageDateRaw,s.marriagePlace].filter(Boolean).join(' — ') || '—'}</td>
                     <td>{(s.person as PersonRecord).deathDateRaw || '—'}</td>
                   </tr>
                 ))}

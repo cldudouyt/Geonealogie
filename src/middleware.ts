@@ -6,7 +6,11 @@ export async function middleware(request: NextRequest) {
   const session = await readSessionToken(request.cookies.get(SESSION_COOKIE)?.value || '');
   if (!session) {
     if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Connexion requise.' }, { status: 401 });
-    return NextResponse.redirect(new URL('/login', request.url));
+    const login = new URL('/login', request.url);
+    if (pathname === '/decouvertes/validation' && request.nextUrl.searchParams.get('lot') === 'gros-mercader') {
+      login.searchParams.set('lot', 'gros-mercader');
+    }
+    return NextResponse.redirect(login);
   }
   if (pathname === '/api/logout') return NextResponse.next();
   const admin = pathname.startsWith('/decouvertes/validation') || /^\/(api\/)?admin(\/|$)/.test(pathname) || pathname.startsWith('/doublons') || pathname.startsWith('/history') || pathname.startsWith('/api/geocode/batch') || pathname === '/api/export/backup';
