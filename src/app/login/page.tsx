@@ -10,8 +10,11 @@ export default function LoginPage() {
   const [state, action, pending] = useActionState(login, null);
   useEffect(() => {
     if (!state?.success) return;
-    const priority = new URLSearchParams(window.location.search).get('lot') === 'gros-mercader';
-    window.location.assign(priority ? '/decouvertes/validation?lot=gros-mercader' : '/');
+    const params = new URLSearchParams(window.location.search);
+    const lot = params.get('lot');
+    const focus = params.get('focus');
+    if (lot === 'gros-mercader' || lot === 'rita') window.location.assign('/decouvertes/validation?lot=' + lot);
+    else window.location.assign(focus ? '/tree?focus=' + encodeURIComponent(focus) : '/');
   }, [state?.success]);
 
   return (

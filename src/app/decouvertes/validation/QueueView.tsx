@@ -26,8 +26,8 @@ export default function QueueView(initial:Queue) {
   const [error,setError] = useState('');
   const lot = useSearchParams().get('lot');
   const priority = lot==='gros-mercader';
-  const batch = priority ? {id:lot, title:'Gros et Mercader'} : batches.find(b=>b.id===lot);
-  const selection = priority ? ['copies-gros','copies-ramon'].flatMap(key=>items.filter(p=>p.key===key)) : batch ? items.filter(p=>p.batch===batch.id) : items;
+  const batch = lot==='rita' ? {id:lot, title:'Rita Marina et Pablo Mercader Marina'} : priority ? {id:lot, title:'Gros et Mercader'} : batches.find(b=>b.id===lot);
+  const selection = lot==='rita' ? items.filter(p=>p.key==='rita') : priority ? ['copies-gros','copies-ramon'].flatMap(key=>items.filter(p=>p.key===key)) : batch ? items.filter(p=>p.batch===batch.id) : items;
   const rows = selection.filter(p=>p.status===tab && (!kind || p.kind===kind));
   async function submit(p:Queue['items'][number],action:Decision) {
     setError(''); setMessage('');
@@ -47,10 +47,11 @@ export default function QueueView(initial:Queue) {
     <h1>Propositions</h1>
     <p>Vérifie chaque changement avant de l’appliquer. Les références restent marquées « À vérifier » tant que les actes originaux n’ont pas été contrôlés.</p>
     <div className="ds-links">
-      {batch ? <><strong>{batch.title} · {selection.length} propositions</strong>
+      {batch ? <><strong>{batch.title} · {selection.length} proposition{selection.length===1?'':'s'}</strong>
         <Link href="/decouvertes/validation">Tout afficher</Link></> :
         batches.map(b=><Link key={b.id} href={'/decouvertes/validation?lot='+b.id}>{b.title} · {items.filter(p=>p.batch===b.id).length} propositions →</Link>)}
     </div>
+    {lot==='rita' && <p>Rita Marina est déjà reliée à Narciso Mercader comme épouse. Cette proposition concerne uniquement son lien de mère avec Pablo. <Link href="/tree?focus=67">Voir la branche de Pablo →</Link></p>}
     {priority && <p>Chaque correction est indépendante. Les deux hypothèses sur la famille Hauser restent en dehors de cette sélection.</p>}
     {batch?.id==='copies' && <div className="ds-links"><Link href="/decouvertes/validation?lot=gros-mercader">Examiner séparément Gros et Mercader →</Link></div>}
     {batch?.id==='copies' && <details className="review-change" open>
@@ -78,7 +79,9 @@ export default function QueueView(initial:Queue) {
       <Link href="/history">Historique et annulation</Link>
     </div>
     <p role="status" className="review-result">{message}</p>
-    {!rows.length && (priority && tab==='pending' && selection.every(p=>p.status==='accepted') ?
+    {!rows.length && lot==='rita' && tab==='pending' && selection[0] && selection[0].status!=='pending' ?
+      <p>Cette proposition figure dans « {tabs[selection[0].status as keyof typeof tabs]} ».</p> :
+      !rows.length && (priority && tab==='pending' && selection.every(p=>p.status==='accepted') ?
       <p>Les deux corrections sont validées. <Link href="/history">Consulter l’historique</Link></p> : <p>Aucune proposition dans cette sélection.</p>)}
     {rows.map(p=><article key={p.key} aria-label={p.name+' · '+p.title}>
       <div className="ds-origin">{p.kind==='merge' ? types.merge : <>{p.kind==='archive' && p.image ? 'Photographie' : types[p.kind]} · {p.hasTarget ? <Link href={'/person/'+p.target}>{p.name}</Link> : p.name}</>}</div>

@@ -1,8 +1,10 @@
 'use client';
 
-import { Fragment, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, useContext, Fragment, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import type { TreeData, TreeNode } from '@/lib/types';
+
+import { spousesOutsideLine, spouseLabel } from './ancestor-spouses';
 
 const NARROW_QUERY = '(max-width: 639.98px)';
 
@@ -250,6 +252,7 @@ interface FamilyView {
   spouses: TreeNode[];
   siblings: TreeNode[];
   descendantLevels: TreeNode[][];
+  extraSpouses: Map<string, TreeNode[]>;
   upParents: Map<string, TreeNode[]>;
   childToParents: Map<string, string[]>;
   spouseMap: Map<string, string[]>;
@@ -330,7 +333,9 @@ function deriveFamily({ nodes, links, rootId }: TreeData, focusId: string): Fami
   const spouses = byIds(spouseMap.get(focusNode.id) ?? []);
   const siblings = byIds(parents.flatMap(p => parentToChildren.get(p.id) ?? []).filter(id => id !== focusNode.id));
 
-  return { nodeMap, focusNode, parents, paternal, maternal, spouses, siblings, descendantLevels, upParents, childToParents, spouseMap };
+  const extraSpouses = spousesOutsideLine({ nodes, links, rootId }, new Set([...seenUp, ...seenDown, ...spouses.map(p => p.id)]));
+  extraSpouses.delete(focusNode.id); // The focus already has dedicated spouse cards.
+  return { nodeMap, extraSpouses, focusNode, parents, paternal, maternal, spouses, siblings, descendantLevels, upParents, childToParents, spouseMap };
 }
 
 /* ── Mobile layout ──────────────────────────────────────────── */
@@ -414,14 +419,53 @@ function coupleNames(persons: TreeNode[]): string {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} et ${names[names.length - 1]}` : names[0] ?? '';
 }
 
-function CardGrid({ persons, onNav, isSibling }: { persons: TreeNode[]; onNav: (id: string) => void; isSibling?: boolean }) {
+function CardGrid({ persons, onNav, isSibling, descendants }: { persons: TreeNode[]; onNav: (id: string) => void; isSibling?: boolean; descendants?: boolean }) {
   return (
     <div style={TWO_COL}>
-      {persons.map(p => (
+      {persons.map(p => descendants ? <MobileRelative key={p.id} person={p} onNav={onNav} /> : (
         <PersonCard key={p.id} person={p} isCenter={false} isSibling={isSibling} fluid onClick={() => onNav(p.id)} />
       ))}
     </div>
   );
+}
+
+const ExtraSpouses = createContext(new Map<string, TreeNode[]>());
+const PARTNER_HEIGHT = 62;
+
+function PartnerLinks({ person, onNav, desktop = false }: {
+  person: TreeNode; onNav: (id: string) => void; desktop?: boolean;
+}) {
+  const partners = useContext(ExtraSpouses).get(person.id);
+  if (!partners?.length) return null;
+  // Keep the solid descent line beside the spouse labels, never through them.
+  return <div style={{ position: 'relative', padding: '7px 0 7px 14px', display: 'grid', gap: 4 }}>
+    <span aria-hidden="true" style={{ position: 'absolute', top: 0, bottom: 0, left: 3, right: '50%',
+      border: '2px solid ' + LINE, borderRight: 0, borderRadius: '6px 0 0 6px', pointerEvents: 'none' }} />
+    {partners.map(partner => (
+    <button type="button" key={partner.id} onClick={() => onNav(partner.id)}
+      aria-label={partner.displayName + ', ' + spouseLabel(person, partner)}
+      title={partner.displayName}
+      style={{
+        display: 'block', width: '100%', minHeight: 46, height: desktop ? PARTNER_HEIGHT - 4 : undefined,
+        padding: '4px 6px', borderRadius: 10, border: '1px dashed #9dac9b',
+        background: '#f1f5ee', color: '#264c3b', cursor: 'pointer', textAlign: 'center',
+        fontSize: 13, fontWeight: 600, lineHeight: 1.22, overflowWrap: 'anywhere',
+      }}>
+      <span style={{ display: 'block', fontSize: 11, fontWeight: 400, overflow: 'hidden',
+        ...(desktop && { whiteSpace: 'nowrap', textOverflow: 'ellipsis' }) }}>{spouseLabel(person, partner)}</span>
+      <span style={desktop ? { overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' } : undefined}>
+        {partner.displayName}
+      </span>
+    </button>
+    ))}
+  </div>;
+}
+
+function MobileRelative({ person, onNav }: { person: TreeNode; onNav: (id: string) => void }) {
+  return <div style={{ minWidth: 0 }}>
+    <PersonCard person={person} isCenter={false} fluid onClick={() => onNav(person.id)} />
+    <PartnerLinks person={person} onNav={onNav} />
+  </div>;
 }
 
 function OlderAncestors({
@@ -493,7 +537,7 @@ function OlderAncestors({
                 >
                   <div style={{ fontSize: 10.5, color: '#8a8474', paddingLeft: 2 }}>Parents de {g.childName}</div>
                   {g.parents.map(p => (
-                    <PersonCard key={p.id} person={p} isCenter={false} fluid onClick={() => onNav(p.id)} />
+                    <MobileRelative key={p.id} person={p} onNav={onNav} />
                   ))}
                 </div>
               ))}
@@ -511,7 +555,7 @@ function GrandparentBlock({ side, group, onNav }: { side: Side; group?: CoupleGr
     <div className="grandpair" role="group" aria-label={side === 'paternal' ? 'Côté paternel' : 'Côté maternel'}>
       <div style={{ ...TWO_COL, gridTemplateColumns: group.parents.length === 1 ? '1fr' : TWO_COL.gridTemplateColumns, alignItems: 'stretch' }}>
         {group.parents.map(p => (
-          <PersonCard key={p.id} person={p} isCenter={false} fluid onClick={() => onNav(p.id)} />
+          <MobileRelative key={p.id} person={p} onNav={onNav} />
         ))}
       </div>
       <Branches from={group.parents.length === 1 ? ['C'] : ['L','R']} to={['C']} />
@@ -528,6 +572,16 @@ function readOpenState(key: string): Record<Side, boolean> {
     }
   } catch {}
   return { paternal: false, maternal: false };
+}
+
+// Only label a group as children of a couple if both links exist for every child.
+function sharedParents(candidates: TreeNode[], children: TreeNode[], family: FamilyView) {
+  return candidates.filter(p => children.every(c => family.childToParents.get(c.id)?.includes(p.id)));
+}
+
+function siblingCaption(family: FamilyView) {
+  const parents = sharedParents(family.parents, family.siblings, family);
+  return parents.length ? 'Enfants de ' + coupleNames(parents) : 'Frères et sœurs de ' + firstName(family.focusNode.displayName);
 }
 
 function MobileTree({ family, onNav }: { family: FamilyView; onNav: (id: string) => void }) {
@@ -576,9 +630,9 @@ function MobileTree({ family, onNav }: { family: FamilyView; onNav: (id: string)
         <>
           {!(grandPaternal || grandMaternal) && <div style={MOBILE_LABEL}>{ancestorLabel(1)}</div>}
           <div style={{ ...TWO_COL, alignItems: 'stretch' }}>
-            {father ? <PersonCard person={father} isCenter={false} fluid onClick={() => onNav(father.id)} /> : <div />}
-            {mother ? <PersonCard person={mother} isCenter={false} fluid onClick={() => onNav(mother.id)} /> : <div />}
-            {otherParents.map(p => <PersonCard key={p.id} person={p} isCenter={false} fluid onClick={() => onNav(p.id)} />)}
+            {father ? <MobileRelative person={father} onNav={onNav} /> : <div />}
+            {mother ? <MobileRelative person={mother} onNav={onNav} /> : <div />}
+            {otherParents.map(p => <MobileRelative key={p.id} person={p} onNav={onNav} />)}
           </div>
           <Branches from={parentCols.length ? parentCols : ['L']} to={['C']} />
         </>
@@ -587,7 +641,7 @@ function MobileTree({ family, onNav }: { family: FamilyView; onNav: (id: string)
       {!hasParents && <div style={MOBILE_LABEL}>Personne de référence</div>}
 
       {siblings.length > 0 ? (
-        <FamilyBox caption={`Enfants de ${coupleNames(parents)}`}>
+        <FamilyBox caption={siblingCaption(family)}>
           <PersonCard person={focusNode} isCenter fluid onClick={() => onNav(focusNode.id)} />
           <CardGrid persons={siblings} onNav={onNav} isSibling />
         </FamilyBox>
@@ -612,8 +666,8 @@ function MobileTree({ family, onNav }: { family: FamilyView; onNav: (id: string)
       {descendantLevels.map((level, i) => (
         <Fragment key={`desc-${i + 1}`}>
           <Branches from={['C']} to={['C']} height={22} />
-          <FamilyBox caption={i === 0 ? `${descendantLabel(1)} de ${coupleNames(spouses.length === 1 ? [focusNode, spouses[0]] : [focusNode])}` : descendantLabel(i + 1)}>
-            <CardGrid persons={level} onNav={onNav} />
+          <FamilyBox caption={i === 0 ? `${descendantLabel(1)} de ${coupleNames(sharedParents([focusNode, ...spouses], level, family))}` : descendantLabel(i + 1)}>
+            <CardGrid persons={level} onNav={onNav} descendants />
           </FamilyBox>
         </Fragment>
       ))}
@@ -649,7 +703,7 @@ const TAG_W = 130;
 
 type Pt = [number, number];
 type CardKind = 'focus' | 'kin' | 'sibling' | 'stub';
-interface DeskCard { person: TreeNode; x: number; y: number; size: CardSize; kind: CardKind }
+interface DeskCard { showPartners?: boolean; person: TreeNode; x: number; y: number; size: CardSize; kind: CardKind }
 interface DeskBox { x: number; y: number; w: number; h: number; caption: string; captionW: number; align: 'left' | 'center' }
 interface DeskLine { pts: Pt[]; dashed?: boolean }
 interface DeskText { x: number; y: number; text: string; w: number }
@@ -732,7 +786,7 @@ function drop(from: Pt, to: Pt, elbowY: number): Pt[] {
 }
 
 function layoutDesktop(family: FamilyView): DeskLayout {
-  const { nodeMap, focusNode, parents, siblings, spouses, descendantLevels, childToParents, spouseMap } = family;
+  const { nodeMap, focusNode, siblings, spouses, descendantLevels, childToParents, spouseMap } = family;
   const cards: DeskCard[] = [];
   const boxes: DeskBox[] = [];
   const lines: DeskLine[] = [];
@@ -752,10 +806,19 @@ function layoutDesktop(family: FamilyView): DeskLayout {
   const sideRoots = root.parents.filter(p => !p.stub && p.parents.length > 0 && p.person.sex !== 'U');
   let y = sideRoots.length ? TAG_H + 18 : 8;
   const rowY: number[] = [];
+  const extraHeight = (id: string) => {
+    const count = family.extraSpouses.get(id)?.length ?? 0;
+    return count ? count * PARTNER_HEIGHT + 10 : 0;
+  };
+  const partnerSpace = new Map<number, number>();
+  for (const n of all) {
+    if (n.stub) continue;
+    partnerSpace.set(n.gen, Math.max(partnerSpace.get(n.gen) ?? 0, extraHeight(n.person.id)));
+  }
   for (let g = maxGen; g >= 1; g--) {
     rowY[g] = y;
     rowLabels.push({ y: y + genSize(g).h / 2, text: ancestorLabel(g) });
-    y += genSize(g).h + V_GAP;
+    y += genSize(g).h + (partnerSpace.get(g) ?? 0) + V_GAP;
   }
   const rowTop = y;
 
@@ -771,7 +834,7 @@ function layoutDesktop(family: FamilyView): DeskLayout {
   for (const n of all) {
     if (n.gen === 0) continue;
     const size = genSize(n.gen);
-    cards.push({ person: n.person, x: n.x - size.w / 2, y: rowY[n.gen], size, kind: n.stub ? 'stub' : 'kin' });
+    cards.push({ showPartners: !n.stub, person: n.person, x: n.x - size.w / 2, y: rowY[n.gen], size, kind: n.stub ? 'stub' : 'kin' });
   }
 
   const focusX = root.x;
@@ -801,7 +864,7 @@ function layoutDesktop(family: FamilyView): DeskLayout {
       y: rowTop,
       w: row1W + 2 * BOX_PAD,
       h: boxH,
-      caption: `Enfants de ${coupleNames(parents)}`,
+      caption: siblingCaption(family),
       captionW: row1W - FOCUS_SIZE.w / 2 - 12,
       align: 'left',
     });
@@ -817,7 +880,7 @@ function layoutDesktop(family: FamilyView): DeskLayout {
     const ps = genSize(n.gen + 1);
     const py = rowY[n.gen + 1];
     const childTop = n.gen === 0 ? focusY : rowY[n.gen];
-    const elbowY = py + ps.h + V_GAP / 2;
+    const elbowY = py + ps.h + (partnerSpace.get(n.gen + 1) ?? 0) + V_GAP / 2;
     let start: Pt;
     if (n.parents.length > 1) {
       const barY = py + ps.h / 2;
@@ -826,9 +889,9 @@ function layoutDesktop(family: FamilyView): DeskLayout {
       }
       const mid = (n.parents[0].x + n.parents[n.parents.length - 1].x) / 2;
       const inside = n.parents.find(p => Math.abs(p.x - mid) < ps.w / 2);
-      start = inside ? [inside.x, py + ps.h] : [mid, barY];
+      start = inside ? [inside.x, py + ps.h + (inside.stub ? 0 : extraHeight(inside.person.id))] : [mid, barY];
     } else {
-      start = [n.parents[0].x, py + ps.h];
+      start = [n.parents[0].x, py + ps.h + (n.parents[0].stub ? 0 : extraHeight(n.parents[0].person.id))];
     }
     lines.push({ pts: drop(start, [n.x, childTop], elbowY) });
   }
@@ -867,10 +930,10 @@ function layoutDesktop(family: FamilyView): DeskLayout {
   descendantLevels.forEach((level, i) => {
     let groups: Group[];
     if (i === 0) {
-      const anchor: Pt = spouses.length
+      const couple = sharedParents([focusNode, ...spouses], level, family);
+      const anchor: Pt = spouses.length === 1 && couple.length === 2
         ? [focusX + FOCUS_SIZE.w / 2 + SPOUSE_GAP / 2, midY]
         : [focusX, focusY + FOCUS_SIZE.h];
-      const couple = spouses.length === 1 ? [focusNode, spouses[0]] : [focusNode];
       groups = [{ anchor, caption: `${descendantLabel(1)} de ${coupleNames(couple)}`, members: level }];
     } else {
       const byParent = new Map<string, TreeNode[]>();
@@ -881,8 +944,8 @@ function layoutDesktop(family: FamilyView): DeskLayout {
       groups = [...byParent.entries()].map(([pid, members]) => {
         const pc = prevCards.get(pid)!;
         return {
-          anchor: [pc.x + pc.size.w / 2, pc.y + pc.size.h] as Pt,
-          caption: `Enfants de ${coupleNames(withSpouse(pc.person))}`,
+          anchor: [pc.x + pc.size.w / 2, pc.y + pc.size.h + extraHeight(pid)] as Pt,
+          caption: `Enfants de ${coupleNames(sharedParents(withSpouse(pc.person), members, family))}`,
           members,
         };
       });
@@ -893,8 +956,9 @@ function layoutDesktop(family: FamilyView): DeskLayout {
       const perRow = g.members.some(m => hasKids.has(m.id)) ? g.members.length : Math.min(ROW_MAX, g.members.length);
       const rows = chunk(g.members, perRow);
       const inner = Math.max(rowWidth(perRow), captionWidth(g.caption));
-      const h = 2 * BOX_PAD + CAPTION_H + CAPTION_GAP + rows.length * KIN_SIZE.h + (rows.length - 1) * CARD_GAP;
-      return { ...g, rows, inner, w: inner + 2 * BOX_PAD, h };
+      const heights = rows.map(row => KIN_SIZE.h + Math.max(...row.map(p => extraHeight(p.id))));
+      const h = 2 * BOX_PAD + CAPTION_H + CAPTION_GAP + heights.reduce((a,b) => a+b, 0) + (rows.length - 1) * CARD_GAP;
+      return { ...g, rows, heights, inner, w: inner + 2 * BOX_PAD, h };
     });
     let cursor = -Infinity;
     const lefts = sized.map(g => {
@@ -912,14 +976,14 @@ function layoutDesktop(family: FamilyView): DeskLayout {
       const bx = lefts[k] + shift;
       boxes.push({ x: bx, y: levelTop, w: g.w, h: g.h, caption: g.caption, captionW: g.inner, align: 'center' });
       let ry = levelTop + BOX_PAD + CAPTION_H + CAPTION_GAP;
-      for (const row of g.rows) {
+      for (const [index, row] of g.rows.entries()) {
         const rx = bx + BOX_PAD + (g.inner - rowWidth(row.length)) / 2;
         row.forEach((p, j) => {
-          const card: DeskCard = { person: p, x: rx + j * (KIN_SIZE.w + CARD_GAP), y: ry, size: KIN_SIZE, kind: 'kin' };
+          const card: DeskCard = { showPartners: true, person: p, x: rx + j * (KIN_SIZE.w + CARD_GAP), y: ry, size: KIN_SIZE, kind: 'kin' };
           cards.push(card);
           nextCards.set(p.id, card);
         });
-        ry += KIN_SIZE.h + CARD_GAP;
+        ry += g.heights[index] + CARD_GAP;
       }
       const cx = bx + g.w / 2;
       const straight = Math.abs(cx - g.anchor[0]) < 1;
@@ -1077,6 +1141,7 @@ function DesktopTree({
               anchorRef={c.kind === 'focus' ? focusRef : undefined}
             />
           )}
+          {c.showPartners && <div style={{ width: c.size.w }}><PartnerLinks person={c.person} onNav={onNav} desktop /></div>}
         </div>
       ))}
     </div>
@@ -1155,7 +1220,7 @@ export default function TreeVertical({ treeData, focusId, onFocus }: TreeVertica
     }
   };
 
-  if (isNarrow || !layout) return <MobileTree key={family.focusNode.id} family={family} onNav={nav} />;
+  if (isNarrow || !layout) return <ExtraSpouses.Provider value={family.extraSpouses}><MobileTree key={family.focusNode.id} family={family} onNav={nav} /></ExtraSpouses.Provider>;
 
   return (
     <div
@@ -1165,7 +1230,7 @@ export default function TreeVertical({ treeData, focusId, onFocus }: TreeVertica
     >
       <div style={{ display: 'flex', width: 'max-content', minWidth: '100%', paddingRight: GUTTER / 2, boxSizing: 'border-box' }}>
         <RowLabels layout={layout} scrolled={scrolled} />
-        <DesktopTree layout={layout} onNav={nav} focusRef={focusCardRef} />
+        <ExtraSpouses.Provider value={family.extraSpouses}><DesktopTree layout={layout} onNav={nav} focusRef={focusCardRef} /></ExtraSpouses.Provider>
       </div>
     </div>
   );
