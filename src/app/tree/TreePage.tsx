@@ -10,6 +10,7 @@ import TreeVertical from '@/components/tree/TreeVertical';
 import TreeRadial from '@/components/tree/TreeRadial';
 import TreeListeSosa from '@/components/tree/TreeListeSosa';
 
+import { unionColors, unionLabels } from '@/lib/unions';
 import { useAncestorLayout } from '@/components/tree/useAncestorLayout';
 import { spousesOutsideLine } from '@/components/tree/ancestor-spouses';
 
@@ -21,12 +22,12 @@ function OtherPartners({ data, generations, select }: {
   if (!partners.size) return null;
   const names = new Map(ancestors.map(p => [p.id, p.displayName]));
   return <section style={{ padding: 16, borderTop: '1px solid #e9e2d2', overflowWrap: 'anywhere' }}>
-    <h3 style={{ fontSize: 16, marginBottom: 8 }}>Conjoints hors de la lignée directe</h3>
+    <h3 style={{ fontSize: 16, marginBottom: 8 }}>Unions et relations hors de la lignée directe</h3>
     {[...partners].map(([id, others]) => <div key={id} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 6 }}>
       <strong>{names.get(id)}</strong>
-      {others.map(partner => <button key={partner.id} type="button" className="secondary-action"
+      {others.map(partner => <button key={partner.id} type="button" className="secondary-action" aria-label={partner.displayName}
         style={{ minHeight: 44, whiteSpace: 'normal' }} onClick={() => select(partner.id)}>
-        {partner.displayName}
+        <span style={{ ...unionColors(partner.kind), borderRadius: 6, padding: '2px 6px', fontSize: 12 }}>{unionLabels[partner.kind]}</span> {partner.displayName}
       </button>)}
     </div>)}
   </section>;
@@ -408,6 +409,14 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
             {(selected.birthYear || selected.deathYear) && (
               <p>{[selected.birthYear, selected.deathYear].filter(Boolean).join(' – ')}</p>
             )}
+            {treeData?.links.filter(l => l.type === 'spouse' && (l.source === selected.id || l.target === selected.id)).map(l => {
+              const partner = treeData.nodes.find(p => p.id === (l.source === selected.id ? l.target : l.source));
+              const kind = l.union ?? 'unknown';
+              return partner && <p key={partner.id} style={{ margin: '8px 0', fontSize: 14 }}>
+                <span style={{ ...unionColors(kind), padding: '2px 6px', borderRadius: 6 }}>{unionLabels[kind]}</span> {partner.displayName}
+              </p>;
+            })}
+            <Link href={`/person/${encodeURIComponent(selected.id)}?tab=famille`} style={{ textDecoration: 'underline' }}>Famille et références des unions</Link>
             <div className="action-row">
               <Link className="primary-action" href={`/person/${encodeURIComponent(selected.id)}`}>Voir sa fiche</Link>
               <button type="button" className="secondary-action" onClick={() => {

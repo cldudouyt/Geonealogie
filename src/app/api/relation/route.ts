@@ -1,5 +1,6 @@
+import { unionPhrase } from '@/lib/unions';
 import { NextRequest, NextResponse } from 'next/server';
-import { findRelationshipPath, getStore } from '@/lib/gedcom-store';
+import { findRelationshipPath, getStore, getSpouses } from '@/lib/gedcom-store';
 import { computeRelationshipTitle } from '@/lib/relationship-label';
 
 function relLabel(relation: string, fromSex: string): string {
@@ -9,7 +10,6 @@ function relLabel(relation: string, fromSex: string): string {
   if (relation === 'enfant') {
     return fromSex === 'F' ? 'est la mère de' : fromSex === 'M' ? 'est le père de' : 'est parent de';
   }
-  if (relation === 'conjoint') return 'est marié(e) avec';
   return 'est relié(e) à';
 }
 
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
 
   const store = await getStore();
 
-  const enrichedPath = rawPath.map((step, i) => {
+  const enrichedPath = await Promise.all(rawPath.map(async (step, i) => {
     const person = store.persons.get(step.personId);
     const sex = person?.sex ?? 'U';
     const birthYear = person?.birthYear;
@@ -45,7 +45,8 @@ export async function GET(request: NextRequest) {
     let relToNext: string | undefined;
     if (i < rawPath.length - 1) {
       const next = rawPath[i + 1];
-      relToNext = relLabel(next.relation, sex);
+      const partner = next.relation === 'conjoint' ? (await getSpouses(step.personId)).find(s => s.person?.id === next.personId) : undefined;
+      relToNext = partner ? unionPhrase(partner.kind) + (partner.kind === 'separatedMarriage' ? ' (puis séparation)' : '') : relLabel(next.relation, sex);
     }
 
     return {
@@ -57,7 +58,7 @@ export async function GET(request: NextRequest) {
       photoUrl,
       relToNext,
     };
-  });
+  }));
 
   const pathRelations = rawPath.slice(1).map((step) => {
     const person = store.persons.get(step.personId);

@@ -9,7 +9,12 @@ export async function middleware(request: NextRequest) {
     const login = new URL('/login', request.url);
     const lot = request.nextUrl.searchParams.get('lot');
     const focus = request.nextUrl.searchParams.get('focus');
-    if (pathname === '/decouvertes/validation' && (lot === 'gros-mercader' || lot === 'rita')) {
+    const person = pathname.match(/^\/person\/([a-zA-Z0-9_-]+)$/);
+    const tab = request.nextUrl.searchParams.get('tab');
+    if (person) {
+      login.searchParams.set('person', person[1]);
+      if (tab === 'famille' || tab === 'sources') login.searchParams.set('tab', tab);
+    } else if (pathname === '/decouvertes/validation' && (lot === 'gros-mercader' || lot === 'rita')) {
       login.searchParams.set('lot', lot);
     } else if (pathname === '/tree' && focus) {
       login.searchParams.set('focus', focus);

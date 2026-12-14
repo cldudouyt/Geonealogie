@@ -1,3 +1,5 @@
+import type { UnionKind } from '../unions';
+
 export interface TreeNode {
   id: string;
   displayName: string;
@@ -10,6 +12,7 @@ export interface TreeNode {
 }
 
 export interface TreeLink {
+  union?: UnionKind;
   source: string;
   target: string;
   type: 'parent' | 'spouse' | 'adoption';

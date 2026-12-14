@@ -5,7 +5,11 @@ import type { PersonSummary } from '@/lib/types';
 import type { PersonRecord } from '@/lib/gedcom-store';
 import { Monogram } from './Monogram';
 
+import { unionLabels, unionDetails, type UnionKind } from '@/lib/unions';
+
 interface SpouseEntry {
+  kind: UnionKind;
+  otherUnionDate?: string;
   person: PersonSummary;
   familyId: string;
   marriageDate?: string;
@@ -123,21 +127,13 @@ export default function Sidebar({ personId, onClose, onFocus, onNavigate }: Side
 
           {/* Spouses */}
           {data?.spouses && data.spouses.length > 0 && (
-            <Section title="Conjoints">
+            <Section title="Unions et relations">
               {data.spouses.map(s => (
                 <div key={s.familyId}>
                   <PersonLink person={s.person} onClick={() => onFocus(s.person.id)} />
-                  {s.marriageDate && (
-                    <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-label)', marginLeft: '24px', marginTop: '2px' }}>
-                      Mariage : {s.marriageDateRaw || s.marriageDate}
-                      {s.marriagePlace && ` · ${s.marriagePlace}`}
-                    </p>
-                  )}
-                  {s.divorceDateRaw && (
-                    <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-label)', marginLeft: '24px', marginTop: '2px' }}>
-                      Divorce : {s.divorceDateRaw}
-                    </p>
-                  )}
+                  <p style={{ fontSize: 'var(--text-xs)', marginLeft: 24 }}>
+                    {[unionLabels[s.kind], unionDetails(s)].filter(Boolean).join(' · ')}
+                  </p>
                 </div>
               ))}
             </Section>

@@ -1,0 +1,34 @@
+// Contextual references, separate from the family's approved records.
+// Match the family AND both partners, regardless of which profile is open.
+export interface UnionReference {
+  title: string; url: string; note: string; tentative?: boolean;
+}
+const article = {
+  title: 'Soledad Bengoechea · Catxipanda, 30 mars 2023',
+  url: 'https://catxipanda.tothistoria.cat/blog/2023/03/30/algunes-mai-tornaren-una-mirada-a-les-milicianes-catalanes-2-per-soledad-bengoechea/',
+};
+const references: Record<string, UnionReference> = {
+  '1018/66/67': {
+    ...article,
+    note: 'La section sur Caridad del Río date le mariage du 7 janvier 1911 et décrit la rupture du couple. Le nom de Pablo y figure sous la forme Pau Mercader Medina. L’acte de mariage reste à consulter.',
+  },
+  '6588/425/66': {
+    ...article,
+    note: 'Le récit rapporte une relation avec l’aviateur Louis Delrieu. La rencontre est située en 1919. Cette date ne prouve ni le début de la vie commune ni un mariage.',
+  },
+  '1155/473/66': {
+    title: 'Le Leyzou · La vie de Maurice Pierre Rabatel, mars 2024',
+    url: 'https://journal-savignacsurleyze.blogspot.com/2024/03/',
+    note: 'Le journal de Savignac-sur-Leyze situe leur vie commune à Panissou entre 1934 et 1936. Maurice Pierre Rabatel y est aussi appelé Pierre Larsen.',
+  },
+  '6590/6580/66': {
+    title: 'Geneanet · Jacques Denègre, arbres jdudouyt et vouniou',
+    url: 'https://www.geneanet.org/fonds/individus/?go=1&nom=DEN%C3%88GRE&prenom=Jacques&size=50',
+    note: 'Le fichier familial indique un concubinage. Deux arbres mentionnent ce couple, mais ils peuvent avoir une source commune. La relation et la date de 1922 restent à confirmer.',
+    tentative: true,
+  },
+};
+
+export function unionReference(familyId: string, a: string, b: string): UnionReference | undefined {
+  return references[[familyId, ...[a, b].sort()].join('/')];
+}

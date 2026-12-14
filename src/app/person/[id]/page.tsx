@@ -1,3 +1,4 @@
+import { unionColors, unionLabels, unionDetails, unionKind, unionPhrase } from '@/lib/unions';
 import ArchiveCard from '@/components/ArchiveCard';
 import { Suspense } from 'react';
 import { getSession } from '@/lib/session';
@@ -41,7 +42,7 @@ import type { PersonRecord } from '@/lib/gedcom-store';
 function generateBio(
   person: PersonRecord,
   parents: PersonRecord[],
-  spouses: Array<{ person?: PersonRecord | null; marriageDateRaw?: string; marriagePlace?: string }>,
+  spouses: Awaited<ReturnType<typeof getSpouses>>,
   children: PersonRecord[]
 ): string | null {
   const hasData = person.birthDateRaw || person.deathDateRaw || person.deathYear || spouses.some(s => s.person);
@@ -63,9 +64,16 @@ function generateBio(
 
   for (const s of spouses) {
     if (!s.person) continue;
-    let m = `${f ? 'Elle s\'est mariée avec' : 'Il s\'est marié avec'} ${s.person.displayName}`;
-    if (s.marriageDateRaw) m += ` le ${s.marriageDateRaw}`;
-    if (s.marriagePlace) m += ` à ${s.marriagePlace}`;
+    if (s.kind === 'disputed' || s.kind === 'unknown') {
+      lines.push(`La nature ou les dates de la relation avec ${s.person.displayName} restent à préciser`);
+      continue;
+    }
+    let m = `${f ? 'Elle' : 'Il'} ${unionPhrase(s.kind)} ${s.person.displayName}`;
+    if (s.kind === 'married' || s.kind === 'separatedMarriage') {
+      if (s.marriageDateRaw) m += ` le ${s.marriageDateRaw}`;
+      if (s.marriagePlace) m += ` à ${s.marriagePlace}`;
+      if (s.kind === 'separatedMarriage') m += '. Le couple s’est ensuite séparé';
+    }
     lines.push(m);
   }
 
@@ -129,6 +137,13 @@ export default async function PersonPage({ params }: PersonPageProps) {
   const children = await getChildren(id);
   const documents = await getDocumentsForPerson(id);
   const spouses = await getSpouses(id);
+  const unionSources = spouses.flatMap(s => s.reference && s.person ? [{
+    id: 'union-' + s.familyId,
+    event: unionLabels[s.kind] + ' · ' + s.person.displayName,
+    reference: s.reference.title + '. ' + s.reference.note,
+    url: s.reference.url,
+    confidence: 'unverified' as const,
+  }] : []);
   const siblings = await getSiblings(id);
   const narrative = await getNarrative(id);
 
@@ -528,27 +543,22 @@ export default async function PersonPage({ params }: PersonPageProps) {
           {siblings.length > 0 && <FamilySection title="Fratrie" persons={siblings} />}
           {spouses.length > 0 && (
             <div className="bg-[#fffdf9] border border-[#e7e0d0] rounded-2xl p-6">
-              <h2 className="text-lg font-semibold mb-4 text-[#1c1f1c]" style={{ fontFamily: 'var(--font-serif, Georgia, serif)' }}>Conjoints</h2>
+              <h2 className="text-lg font-semibold mb-4 text-[#1c1f1c]" style={{ fontFamily: 'var(--font-serif, Georgia, serif)' }}>Unions et relations</h2>
               <div className="space-y-4">
                 {spouses.map((s) => s.person && (
                   <div key={s.person.id}>
                     <PersonListItem person={s.person} />
-                    <div className="ml-5 mt-1 space-y-0.5">
-                      {s.alternatives ? <>
-                        <p className="text-xs font-semibold">Plusieurs unions ou dates à vérifier</p>
-                        {s.alternatives.map((union, i) => <p key={i} className="text-xs text-[#6c7064]">
-                          {[union.marriageDateRaw, union.marriagePlace, union.divorceDateRaw && 'Divorce le '+union.divorceDateRaw].filter(Boolean).join(' · ') || 'Union non datée'}
-                        </p>)}
-                      </> : (s.marriageDateRaw || s.marriagePlace) && (
-                        <p className="text-xs text-[#6c7064]">
-                          Mariage · {[s.marriageDateRaw, s.marriagePlace].filter(Boolean).join(' — ')}
-                        </p>
-                      )}
-                      {!s.alternatives && s.divorceDateRaw && (
-                        <p className="text-xs text-[#6c7064]">
-                          Divorce : {s.divorceDateRaw}
-                        </p>
-                      )}
+                    <div style={{ margin: '6px 0 0 12px', fontSize: 13, lineHeight: 1.5, overflowWrap: 'anywhere' }}>
+                      <span style={{ ...unionColors(s.kind), display: 'inline-block', padding: '3px 9px', borderRadius: 8, fontWeight: 600 }}>
+                        {unionLabels[s.kind]}
+                      </span>
+                      {s.alternatives ? s.alternatives.map((u,i) => <p key={i}>
+                        {[unionLabels[unionKind(u)], unionDetails(u)].filter(Boolean).join(' · ')}
+                      </p>) : <p>{unionDetails(s)}</p>}
+                      {s.reference && <div style={{ marginTop: 6, color: '#524c40' }}>
+                        <p>{s.reference.note}</p>
+                        <a style={{ color: '#26513e', textDecoration: 'underline' }} href={s.reference.url} target="_blank" rel="noopener noreferrer">{s.reference.title} ↗</a>
+                      </div>}
                     </div>
                   </div>
                 ))}
@@ -600,7 +610,7 @@ export default async function PersonPage({ params }: PersonPageProps) {
         )}
 
 </>,
-          <><SourcesSection id={id} sources={sources} documents={documents} events={Array.from(new Set(timeline.map(e => [e.label, e.dateRaw].filter(Boolean).join(' · '))))} /></>
+          <><SourcesSection id={id} sources={[...unionSources, ...sources]} documents={documents} events={Array.from(new Set(timeline.map(e => [e.label, e.dateRaw].filter(Boolean).join(' · '))))} /></>
         ]} />
         </Suspense>
 

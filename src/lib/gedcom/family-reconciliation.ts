@@ -1,7 +1,8 @@
+import type { UnionFields } from '../unions';
 import type { FamilyRecord } from '../gedcom-store';
 import { normalizeDate } from './date-normalizer';
 
-export type UnionFacts = Pick<FamilyRecord, 'marriageDateRaw' | 'marriagePlace' | 'divorceDateRaw'>;
+export type UnionFacts = UnionFields & Pick<FamilyRecord, 'marriageDateRaw' | 'marriagePlace' | 'divorceDateRaw'>;
 const placeKey = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 
 // A qualified date or a range is not equivalent to its first calendar date.
@@ -14,7 +15,10 @@ function compatibleDate(left?: string, right?: string) {
 }
 
 function compatible(a: UnionFacts, b: UnionFacts) {
-  return compatibleDate(a.marriageDateRaw, b.marriageDateRaw)
+  return (!a.unionStatus || !b.unionStatus || a.unionStatus === b.unionStatus)
+    && compatibleDate(a.otherUnionDate, b.otherUnionDate)
+    && (!a.otherUnionPlace || !b.otherUnionPlace || a.otherUnionPlace === b.otherUnionPlace)
+    && compatibleDate(a.marriageDateRaw, b.marriageDateRaw)
     && compatibleDate(a.divorceDateRaw, b.divorceDateRaw)
     && (!a.marriagePlace || !b.marriagePlace || placeKey(a.marriagePlace) === placeKey(b.marriagePlace));
 }
@@ -27,6 +31,11 @@ function combine(a: FamilyRecord, b: FamilyRecord) {
     }
   }
   a.marriagePlace ||= b.marriagePlace;
+  a.unionStatus ||= b.unionStatus;
+  a.hasMarriage ||= b.hasMarriage;
+  a.hasDivorce ||= b.hasDivorce;
+  a.otherUnionPlace ||= b.otherUnionPlace;
+  if ((b.otherUnionDate?.length ?? 0) > (a.otherUnionDate?.length ?? 0)) a.otherUnionDate = b.otherUnionDate;
   a.childrenIds = [...new Set([...a.childrenIds, ...b.childrenIds])];
 }
 
@@ -41,7 +50,7 @@ export function reconcileFamilies(families: Map<string, FamilyRecord>) {
       // the same links, never combine different sets of children.
       if ((f.husbandId || f.wifeId) && f.childrenIds.length) {
         const key = JSON.stringify([f.husbandId, f.wifeId, [...f.childrenIds].sort(),
-          f.marriageDateRaw, f.marriagePlace, f.divorceDateRaw]);
+          f.marriageDateRaw, f.marriagePlace, f.divorceDateRaw, f.unionStatus, f.otherUnionDate, f.otherUnionPlace, f.hasMarriage, f.hasDivorce]);
         if (singleParents.has(key)) families.delete(f.id);
         else singleParents.add(key);
       }
@@ -63,7 +72,8 @@ export function reconcileFamilies(families: Map<string, FamilyRecord>) {
       const matches = kept.filter(f => compatible(f,record));
       const target = matches.length === 1 ? matches[0] : matches.find(f =>
         f.marriageDateRaw === record.marriageDateRaw && f.divorceDateRaw === record.divorceDateRaw &&
-        f.marriagePlace === record.marriagePlace);
+        f.marriagePlace === record.marriagePlace && f.unionStatus === record.unionStatus &&
+        f.otherUnionDate === record.otherUnionDate && f.otherUnionPlace === record.otherUnionPlace);
       if (!target) { kept.push(record); continue; }
       combine(target,record);
       families.delete(record.id);
