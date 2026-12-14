@@ -17,6 +17,8 @@ export default function LoginPage() {
     const tab = params.get('tab');
     if (params.get('audit') === 'liens') {
       window.location.assign('/anomalies?type=liens');
+    } else if (params.get('etat')==='attente') {
+      window.location.assign('/decouvertes/validation?etat=attente');
     } else if (person && /^[a-zA-Z0-9_-]+$/.test(person)) {
       window.location.assign('/person/' + person + (tab === 'famille' || tab === 'sources' ? '?tab=' + tab : ''));
     } else if (lot === 'gros-mercader' || lot === 'rita' || lot === 'erreurs') window.location.assign('/decouvertes/validation?lot=' + lot);

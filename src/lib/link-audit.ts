@@ -1,3 +1,4 @@
+import { notesFor } from './gedcom/associations';
 import type { getStore } from './gedcom-store';
 import { normalizeDate } from './gedcom/date-normalizer';
 import { isRemarriage, unionDetails, unionKind, unionLabels } from './unions';
@@ -12,7 +13,8 @@ export const categories = {
   chronology: 'Dates incompatibles',
   parents: 'Plus de deux parents enregistrés',
   couples: 'Unions à vérifier',
-  isolated: 'Fiches sans lien familial',
+  mentioned: 'Fiches citées dans le fichier familial, sans filiation ni couple',
+  isolated: 'Fiches sans lien ni mention',
 };
 
 // A partial date only establishes an order if the common precision is sufficient.
@@ -29,7 +31,7 @@ function before(a?: string, b?: string) {
 
 export function auditLinks(g: Graph) {
   const groups: Record<keyof typeof categories, Finding[]> = {
-    broken: [], loops: [], roles: [], chronology: [], parents: [], couples: [], isolated: [],
+    broken: [], loops: [], roles: [], chronology: [], parents: [], couples: [], mentioned: [], isolated: [],
   };
   const parents = (id: string) => g.childToParents.get(id) ?? [];
   const children = (id: string) => g.parentToChildren.get(id) ?? [];
@@ -45,7 +47,11 @@ export function auditLinks(g: Graph) {
     filiations += ps.size;
     adoptions += p.adoptiveParentIds.length;
     const relatives = [...ps,...children(id),...spouses(id).map(r=>r.spouseId),...p.adoptiveParentIds,...p.adoptedChildIds];
-    if (!relatives.length) groups.isolated.push({ids:[id],message:'Aucun lien familial enregistré. Il peut s’agir d’une fiche conservée pour mémoire.'});
+    if (!relatives.length) {
+      const mentions=notesFor(g,id);
+      if (mentions.length) groups.mentioned.push({ids:[id,...new Set(mentions.flatMap(m=>m.peers))],message:mentions.map(m=>m.note).join(' ')});
+      else groups.isolated.push({ids:[id],message:'Aucun lien ni rôle retrouvé. Il peut s’agir d’une fiche conservée pour mémoire.'});
+    }
     for (const other of new Set(relatives)) {
       if (!g.persons.has(other) || id===other) groups.broken.push({ids:[id],message:'Lien vers une fiche absente ou vers soi-même · '+other});
     }

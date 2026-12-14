@@ -9,6 +9,7 @@ import { frenchDate, lifeLine, mergeIssue, mergeRecords } from './copies-merge';
 type Graph = Awaited<ReturnType<typeof getStore>>;
 const norm = (name:string) => name.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const display = (raw:string) => {
+  if (/^NOV [0-9]{4}$/.test(raw)) return 'novembre '+raw.slice(4);
   const d = parseStrictFullDate(raw);
   return d ? new Date(d.iso).toLocaleDateString('fr-FR',{dateStyle:'long',timeZone:'UTC'}) : raw || 'Non renseignée';
 };
@@ -47,12 +48,16 @@ function blockedMerge(p: MergeProposal, g: Graph, state: Overrides): string {
   return before && state.researchDecisions?.[before.key] !== 'accepted' ? 'Valide d’abord « '+before.title+' ».' : issue;
 }
 function blocked(p: Proposal, g: Graph, state: Overrides): string {
-  if (p.hold) return p.hold;
+
   if (p.kind === 'merge') return blockedMerge(p, g, state);
   const person = g.persons.get(p.target);
   if (!person && p.target.startsWith('research-')) return 'Filiation à valider au préalable · '+p.name+'.';
   if (!person || person.displayName !== p.name) return 'La fiche a été renommée, supprimée ou fusionnée. Comparaison nécessaire.';
   if (p.kind === 'date') {
+    if (p.key==='pimor-deces-1866' && (person.birthYear!=='1785' ||
+        !g.spouseRelations.get('488')?.some(r=>r.spouseId==='489') ||
+        !g.childToParents.get('492')?.includes('488'))) return 'Vérifie la famille de Philippe François Pimor.';
+    if (p.key==='henriette-1820' && !['488','489'].every(pid=>g.childToParents.get('492')?.includes(pid))) return 'Les parents d’Henriette ont changé.';
     if (p.key==='jeanne-1977' && (person.burialDateRaw!=='14 APR 1977' || person.birthDateRaw!=='8 FEB 1884')) return 'Les dates de référence ont changé. Vérifie la fiche.';
     const current = person[p.field] || '';
     if (current === p.to) return 'Date déjà présente.';
@@ -147,14 +152,16 @@ function mergeView(p: MergeProposal, g: Graph) {
 function preview(p:Proposal, g:Graph, state:Overrides) {
   const person = g.persons.get(p.target);
   const decision = state.researchDecisions?.[p.key];
-  const reason = blocked(p,g,state);
+  const conflict = blocked(p,g,state);
+  const reason = conflict || p.hold || '';
+  const canDocument = !!p.hold && !conflict && p.kind!=='merge' && !decision;
   const status = decision || (reason ? 'blocked' : 'pending');
   const current = p.kind==='merge' ? '' : p.kind==='sibling' ? p.parents.map(([,name])=>name).join(' et ') : p.kind==='date' ? display(p.from) : p.kind==='parent' ?
     (g.childToParents.get(p.target) ?? []).filter(id=>id!==relativeId(p)).map(id=>g.persons.get(id)?.displayName).join(', ') || 'Aucun parent renseigné' : '';
   const title = p.kind==='date' ? (p.field==='birthDateRaw'?'Naissance':'Décès')+' · '+display(p.to) :
     p.kind==='sibling' ? (p.sex==='F'?'Sœur':'Frère')+' · '+p.given+' '+p.surname+' · '+display(p.birth)+(p.death?' – '+display(p.death):'') :
     p.kind==='parent' ? (p.sex==='F'?'Mère':'Père')+' · '+(p.given+' '+p.surname).trim() : p.title;
-  return { ...p, current, title, status, reason, hasTarget:!!person, linkedId:(p.kind==='parent' || p.kind==='sibling') && g.persons.has(relativeId(p)) ? relativeId(p) : '',
+  return { ...p, current, title, status, reason, canDocument, hasTarget:!!person, linkedId:(p.kind==='parent' || p.kind==='sibling') && g.persons.has(relativeId(p)) ? relativeId(p) : '',
     merge: p.kind==='merge' ? mergeView(p, g) : undefined };
 }
 const relativeId = (p: Extract<Proposal,{kind:'parent'|'sibling'}>) => (p.kind==='parent' && p.existing) || 'research-'+p.key;
@@ -230,7 +237,7 @@ function applyMerge(p: MergeProposal, g: Graph, state: Overrides) {
   }
 }
 
-export async function decide(key:string, action:Decision, revision:number, actor:string) {
+export async function decide(key:string, action:Decision, revision:number, actor:string, evidence?:string) {
   const p = [...repairs,...parentRepairs(await loadOverrides()),...catalog].find(q=>q.key===key);
   if (!p || !['accept','dismiss','reopen'].includes(action)) throw new ReviewConflict('Proposition invalide.');
   const g = await getStore();
@@ -243,7 +250,13 @@ export async function decide(key:string, action:Decision, revision:number, actor
   await changeOverrides(actor, label+' · '+(p.kind==='merge' ? p.title : p.name)+' · '+key, ids, state=>{
     if ((state.revision ?? 0)!==revision) throw new ReviewConflict('L’arbre a changé. Recharge la page et compare à nouveau.');
     const row = preview(p,g,state);
-    if (row.status !== (action==='reopen' ? 'dismissed' : 'pending')) throw new ReviewConflict('Proposition déjà traitée ou devenue incompatible.');
+    const note = typeof evidence==='string' ? evidence.trim() : '';
+    const documented = action==='accept' && row.canDocument && row.status==='blocked';
+    if (documented && (!note || note.length>1500)) {
+      throw new ReviewConflict('Indique la source et le fait vérifié en 1 500 caractères maximum.');
+    }
+    const setAside = action==='dismiss' && row.status==='blocked';
+    if (!documented && !setAside && row.status !== (action==='reopen' ? 'dismissed' : 'pending')) throw new ReviewConflict('Proposition déjà traitée ou devenue incompatible.');
     state.researchDecisions ??= {};
     if (action==='reopen') { delete state.researchDecisions[key]; return; }
     if (action==='dismiss') { state.researchDecisions[key]='dismissed'; return; }
@@ -264,6 +277,10 @@ export async function decide(key:string, action:Decision, revision:number, actor
       if (p.kind==='date') record[p.field]=p.to;
       const event = p.kind==='date' ? (p.field==='birthDateRaw'?'Naissance':'Décès') :
         (p.kind==='parent' || p.kind==='sibling') ? 'Filiation' : p.image ? 'Photographie' : 'Document';
+      if (documented) (record.sources ??= []).push({
+        id:crypto.randomUUID(),event,confidence:'unverified',
+        reference:'Vérification familiale · '+row.title+' — '+note,
+      });
       for (const [index,[label,url]] of p.refs.entries()) {
         const source: SourceEvidence = {
           id:crypto.randomUUID(), event, url, confidence:'unverified',

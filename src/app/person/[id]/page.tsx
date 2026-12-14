@@ -1,3 +1,4 @@
+import { notesFor } from '@/lib/gedcom/associations';
 import { unionColors, unionLabels, unionDetails, unionKind, unionPhrase } from '@/lib/unions';
 import ArchiveCard from '@/components/ArchiveCard';
 import { Suspense } from 'react';
@@ -141,6 +142,8 @@ export default async function PersonPage({ params }: PersonPageProps) {
   const children = await getChildren(id);
   const documents = await getDocumentsForPerson(id);
   const spouses = await getSpouses(id);
+  const graph=await getStore();
+  const mentions=notesFor(graph,id);
   const unionSources = spouses.flatMap(s => s.reference && s.person ? [{
     id: 'union-' + s.familyId,
     event: unionLabels[s.kind] + ' · ' + s.person.displayName,
@@ -533,7 +536,7 @@ export default async function PersonPage({ params }: PersonPageProps) {
         )}
 
 </>,
-          <><h2 className="section-heading">Famille proche</h2>{!parents.length && !children.length && !spouses.length && !siblings.length && !adoptiveParents.length && !adoptedChildren.length && <p className="empty-state">Aucun lien de parenté renseigné pour cette personne.</p>}        {/* Family */}
+          <><h2 className="section-heading">Famille proche</h2>{!parents.length && !children.length && !spouses.length && !siblings.length && !adoptiveParents.length && !adoptedChildren.length && <p className="empty-state">{mentions.length ? "Aucune filiation ni union enregistrée. Voir les mentions ci-dessous." : "Aucun lien de parenté renseigné pour cette personne."}</p>}        {/* Family */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {(parents.length > 0 || adoptiveParents.length > 0) && (
             <div className="bg-[#fffdf9] border border-[#e7e0d0] rounded-2xl p-6">
@@ -580,6 +583,17 @@ export default async function PersonPage({ params }: PersonPageProps) {
           )}
         </div>
 
+        {mentions.length>0 && <section className="mt-5 rounded-2xl border border-[#e7e0d0] p-5">
+          <h2 className="section-heading">Mentions du fichier familial</h2>
+          <ul className="space-y-4">{mentions.map(m=><li key={m.id}>
+            <strong>{m.event}</strong>
+            <p className="mt-1 text-sm">{m.note}</p>
+            <div className="mt-2 flex flex-wrap gap-3 text-sm underline">
+              {m.peers.map(other=><Link key={other} prefetch={false} href={'/person/'+other+'?tab=famille'}>{graph.persons.get(other)?.displayName}</Link>)}
+              <Link href={'/person/'+id+'?tab=sources'}>Voir la référence</Link>
+            </div>
+          </li>)}</ul>
+        </section>}
         {/* Card Détails */}
         {(person.occupations.length > 0 || person.nationality) && (
           <div style={{ background: 'var(--paper-card)', border: '1px solid var(--line)', borderRadius: 'var(--r-card)', padding: '20px 24px', marginTop: 20 }}>
@@ -614,7 +628,7 @@ export default async function PersonPage({ params }: PersonPageProps) {
         )}
 
 </>,
-          <><SourcesSection id={id} sources={[...unionSources, ...sources]} documents={documents} events={Array.from(new Set(timeline.map(e => [e.label, e.dateRaw].filter(Boolean).join(' · '))))} /></>
+          <><SourcesSection id={id} sources={[...unionSources, ...sources, ...mentions]} documents={documents} events={Array.from(new Set(timeline.map(e => [e.label, e.dateRaw].filter(Boolean).join(' · '))))} /></>
         ]} />
         </Suspense>
 

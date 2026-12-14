@@ -16,6 +16,8 @@ export async function middleware(request: NextRequest) {
     } else if (person) {
       login.searchParams.set('person', person[1]);
       if (tab === 'famille' || tab === 'sources') login.searchParams.set('tab', tab);
+    } else if (pathname === '/decouvertes/validation' && request.nextUrl.searchParams.get('etat')==='attente') {
+      login.searchParams.set('etat','attente');
     } else if (pathname === '/decouvertes/validation' && (lot === 'gros-mercader' || lot === 'rita' || lot === 'erreurs')) {
       login.searchParams.set('lot', lot);
     } else if (pathname === '/tree' && focus) {

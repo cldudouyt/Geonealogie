@@ -1,3 +1,4 @@
+import { readAssociations, resolveMentions, type Mention } from './gedcom/associations';
 /**
  * In-memory GEDCOM data store — no Neo4j needed.
  * Parses the GEDCOM file once at startup and caches all data.
@@ -86,6 +87,7 @@ interface SpouseRelEntry extends UnionFields {
 }
 
 interface GedcomStore {
+  mentions?: Mention[];
   persons: Map<string, PersonRecord>;
   families: Map<string, FamilyRecord>;
   childToParents: Map<string, string[]>;
@@ -202,11 +204,13 @@ async function buildStore(): Promise<GedcomStore> {
   const parentToChildren = new Map<string, string[]>();
   const spouseRelations = new Map<string, SpouseRelEntry[]>();
 
+  const mentions:Mention[]=[];
   // Parse individuals
   const individuals = gedcom.getIndividualRecord().arraySelect();
   for (const indi of individuals) {
     const id = stripXref(indi.pointer()[0] as string | undefined);
     if (!id) continue;
+    mentions.push(...readAssociations(indi,'fiche n° '+id,[id]));
 
     const nameTag = indi.getName();
     const givenNames = getVal(nameTag?.getGivenName()) || '';
@@ -381,6 +385,7 @@ async function buildStore(): Promise<GedcomStore> {
     const husbId = stripXref(getVal(fam.getHusband())) || undefined;
     const wifeId = stripXref(getVal(fam.getWife())) || undefined;
 
+    mentions.push(...readAssociations(fam,'famille n° '+famId,[husbId,wifeId].filter((v):v is string=>!!v),true));
     const marriages = fam.get('MARR').arraySelect().filter(m=>getVal(m)!=='N').map(m=>{
       const placeRaw = getVal(m.get('PLAC'));
       const location = parsePlace(placeRaw);
@@ -470,7 +475,7 @@ async function buildStore(): Promise<GedcomStore> {
     }
   }
 
-  const s: GedcomStore = { persons, families, childToParents, parentToChildren, spouseRelations };
+  const s: GedcomStore = { mentions, persons, families, childToParents, parentToChildren, spouseRelations };
 
   // Apply geocached coordinates for places that lack MAP/LATI/LONG in GEDCOM
   const placeNames: string[] = [];
@@ -810,6 +815,7 @@ async function applyOverrides(s: GedcomStore): Promise<void> {
     const keeper = finalKeeper(id);
     return s.persons.has(keeper) ? keeper : undefined;
   };
+  s.mentions=resolveMentions(s.mentions ?? [],survivor);
   for (const family of s.families.values()) {
     family.husbandId = family.husbandId ? survivor(family.husbandId) : undefined;
     family.wifeId = family.wifeId ? survivor(family.wifeId) : undefined;
