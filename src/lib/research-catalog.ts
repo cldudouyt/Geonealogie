@@ -63,6 +63,12 @@ const copies: Proposal[] = copiesResearch.map(({ groups, unlink, separate, after
 
 export const catalog: Proposal[] = [
   ...copies,
+  { key:'jeanne-1977', target:'59', name:'Jeanne Rosine HAGUENAUER', kind:'date', field:'deathDateRaw',
+    from:'8 APR 1978', to:'8 APR 1977',
+    detail:'La fiche de Pierre Gilles Flacsu donne le 8 avril 1977 à Boissy-Saint-Léger. La naissance à Strasbourg le 8 février 1884 et le mariage du 2 juillet 1907 concordent. L’inhumation enregistrée à Bagneux le 14 avril 1977 se place alors six jours après le décès.',
+    caution:'Sylvie Gavand indique le 8 décembre 1977, après l’inhumation enregistrée. Les deux arbres concordent sur l’année. Vérifier l’acte de décès de Boissy-Saint-Léger avant de considérer la date comme certaine.',
+    refs:[['Geneanet · Pierre Gilles Flacsu, 8 avril 1977','https://gw.geneanet.org/pgflacsu?lang=fr&n=haguenauer&p=jeanne+rosine'],
+          ['Geneanet · Sylvie Gavand, 8 décembre 1977','https://gw.geneanet.org/sylviegavand?lang=en&n=haguenauer&p=jeanne+rosine']] },
   ...fratriesResearch.map(p=>({...p, batch:'fratries'})),
   ...metzResearch.map(p=>({...p, batch:'metz'})),
   ...alsaceResearch.map(p=>({...p, batch:'alsace'})),

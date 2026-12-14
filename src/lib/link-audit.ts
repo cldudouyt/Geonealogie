@@ -1,6 +1,6 @@
 import type { getStore } from './gedcom-store';
 import { normalizeDate } from './gedcom/date-normalizer';
-import { unionDetails, unionKind, unionLabels } from './unions';
+import { isRemarriage, unionDetails, unionKind, unionLabels } from './unions';
 import { unionReference } from './union-references';
 
 type Graph = Awaited<ReturnType<typeof getStore>>;
@@ -84,20 +84,23 @@ export function auditLinks(g: Graph) {
         groups.broken.push({ids,message:'Les deux fiches donnent des informations différentes pour cette union.'});
       }
       if (r.alternatives) groups.couples.push({ids,message:'Mentions à comparer · '+r.alternatives.map(f=>[unionLabels[unionKind(f)],unionDetails(f)].filter(Boolean).join(' ')).join(' / ')});
+      if (!r.alternatives && unionKind(r)==='disputed') groups.couples.push({ids,message:'Plusieurs dates dans le fichier familial · '+unionDetails(r)});
       const ref = unionReference(r.familyId,id,other);
       if (ref?.tentative) groups.couples.push({ids,message:ref.note});
       for (const f of r.alternatives ?? [r]) {
-        const d = f.marriageDateRaw;
-        if (!d) continue;
-        const reason = ids.flatMap(i=>{
-          const person = g.persons.get(i);
-          if (!person) return [];
-          if (before(d,person.birthDateRaw)) return ['avant la naissance ('+name(i)+')'];
-          if (before(person.deathDateRaw,d)) return ['après le décès ('+name(i)+')'];
-          return [];
-        });
-        if (before(f.divorceDateRaw,d)) reason.push('après le divorce indiqué');
-        if (reason.length) groups.chronology.push({ids,message:'Mariage du '+d+' enregistré '+reason.join(' et ')+'.'});
+        const remarried = f.marriages && isRemarriage(f.marriages,f.divorceDateRaw);
+        for (const d of f.marriages?.map(m=>m.dateRaw) ?? [f.marriageDateRaw]) {
+          if (!d) continue;
+          const reason = ids.flatMap(i=>{
+            const person = g.persons.get(i);
+            if (!person) return [];
+            if (before(d,person.birthDateRaw)) return ['avant la naissance ('+name(i)+')'];
+            if (before(person.deathDateRaw,d)) return ['après le décès ('+name(i)+')'];
+            return [];
+          });
+          if (!remarried && before(f.divorceDateRaw,d)) reason.push('après le divorce indiqué');
+          if (reason.length) groups.chronology.push({ids,message:'Mariage du '+d+' enregistré '+reason.join(' et ')+'.'});
+        }
       }
     }
   }

@@ -118,7 +118,14 @@ export async function GET() {
       if (fam.otherUnionDate) lines.push('2 DATE ' + gedDate(fam.otherUnionDate));
       if (fam.otherUnionPlace) lines.push('2 PLAC ' + fam.otherUnionPlace);
     }
-    if (fam.hasMarriage || fam.marriageDateRaw || fam.marriagePlace) {
+    if (fam.marriages?.length) {
+      for (const event of fam.marriages) {
+        lines.push('1 MARR');
+        if (event.type) lines.push('2 TYPE '+event.type);
+        if (event.dateRaw) lines.push('2 DATE '+gedDate(event.dateRaw));
+        if (event.placeRaw) lines.push('2 PLAC '+event.placeRaw);
+      }
+    } else if (fam.hasMarriage || fam.marriageDateRaw || fam.marriagePlace) {
       lines.push('1 MARR');
       if (fam.marriageDateRaw) lines.push(`2 DATE ${gedDate(fam.marriageDateRaw)}`);
       if (fam.marriagePlace) lines.push(`2 PLAC ${fam.marriagePlace}`);

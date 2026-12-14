@@ -1,3 +1,5 @@
+import { parentRepairs, parentIssue, applyParentEvidence } from './parent-repairs';
+import { repairs, mergeSnapshots, restoreFields } from './ancestry-repairs';
 import { getStore, clearStore, isPresumedAlive, type PersonRecord } from './gedcom-store';
 import { changeOverrides, loadOverrides, type Overrides, type SourceEvidence } from './overrides-store';
 import { catalog, type Proposal } from './research-catalog';
@@ -27,6 +29,9 @@ function blockedMerge(p: MergeProposal, g: Graph, state: Overrides): string {
   if (!p.groups.length && !p.separate?.length && (p.unlink ?? []).every(([[child], [parent]]) => !(g.childToParents.get(child) ?? []).includes(parent))) return 'Ces liens n’existent plus : rien à retirer.';
   // Only detach grandparents when the four expected links still exist.
   const parents = (id: string) => g.childToParents.get(id) ?? [];
+  const repair = repairs.find(r=>r.key===p.key);
+  if (repair && (!parents(p.target).includes(repair.middle) || !parents(repair.middle).includes(p.target) ||
+      !mergeSnapshots(repair,state))) return 'La boucle ou son historique a changé. Vérifie les fiches.';
   if (p.key === 'copies-ramon' && (parents('69').length !== 4 ||
       !['66','67','152','153'].every(id=>parents('69').includes(id)) ||
       !['152','153'].every(id=>parents('66').includes(id)))) {
@@ -36,7 +41,7 @@ function blockedMerge(p: MergeProposal, g: Graph, state: Overrides): string {
       parents('727').includes('733') && parents('733').includes('726'))) {
     return 'La boucle d’ascendance attendue n’est plus présente. Vérifie les deux fiches Alexandre Gros.';
   }
-  const issue = mergeIssue(p, g);
+  const issue = parentIssue(p.key,g,state) || mergeIssue(p, g);
   if (!issue) return '';
   const before = p.after ? catalog.find((q): q is MergeProposal => q.key===p.after && q.kind==='merge') : undefined;
   return before && state.researchDecisions?.[before.key] !== 'accepted' ? 'Valide d’abord « '+before.title+' ».' : issue;
@@ -48,6 +53,7 @@ function blocked(p: Proposal, g: Graph, state: Overrides): string {
   if (!person && p.target.startsWith('research-')) return 'Filiation à valider au préalable · '+p.name+'.';
   if (!person || person.displayName !== p.name) return 'La fiche a été renommée, supprimée ou fusionnée. Comparaison nécessaire.';
   if (p.kind === 'date') {
+    if (p.key==='jeanne-1977' && (person.burialDateRaw!=='14 APR 1977' || person.birthDateRaw!=='8 FEB 1884')) return 'Les dates de référence ont changé. Vérifie la fiche.';
     const current = person[p.field] || '';
     if (current === p.to) return 'Date déjà présente.';
     if (current !== p.from) return 'La date de la fiche a changé.';
@@ -170,7 +176,9 @@ function familyCoverage(g: Graph) {
 export async function researchQueue() {
   const state = await loadOverrides();
   const g = await getStore();
-  return { coverage:familyCoverage(g), revision:state.revision ?? 0, items:catalog.map(p=>preview(p,g,state)) };
+  const active = repairs.filter(p=>state.researchDecisions?.[p.key] || Object.entries(state.mergedPersons ?? {})
+    .some(([id,to])=>bare(id)===p.separate![0][0][0] && bare(to)===p.target));
+  return { coverage:familyCoverage(g), revision:state.revision ?? 0, items:[...active,...parentRepairs(state),...catalog].map(p=>preview(p,g,state)) };
 }
 export type Queue = Awaited<ReturnType<typeof researchQueue>>;
 export type Decision = 'accept' | 'dismiss' | 'reopen';
@@ -213,6 +221,9 @@ function applyMerge(p: MergeProposal, g: Graph, state: Overrides) {
     const links = (state.removedParentLinks ??= []);
     if (!links.some(link => link.child === child && link.parent === parent)) links.push({ child, parent });
   }
+  const repair = repairs.find(r=>r.key===p.key);
+  if (repair) restoreFields(repair,state);
+  if (parentRepairs(state).some(r=>r.key===p.key)) applyParentEvidence(p,state);
   for (const [[id]] of p.separate ?? []) {
     for (const from of Object.keys(state.mergedPersons)) if (bare(from) === id) delete state.mergedPersons[from];
     state.deletedPersonIds = state.deletedPersonIds.filter(deleted => bare(deleted) !== id);
@@ -220,15 +231,15 @@ function applyMerge(p: MergeProposal, g: Graph, state: Overrides) {
 }
 
 export async function decide(key:string, action:Decision, revision:number, actor:string) {
-  const p = catalog.find(q=>q.key===key);
+  const p = [...repairs,...parentRepairs(await loadOverrides()),...catalog].find(q=>q.key===key);
   if (!p || !['accept','dismiss','reopen'].includes(action)) throw new ReviewConflict('Proposition invalide.');
   const g = await getStore();
   const ids = p.kind==='merge' && action==='accept' ?
-    [...new Set([...p.groups.flatMap(({keep,drop})=>[keep[0],...drop.map(([id])=>id)]), ...(p.unlink ?? []).flatMap(([[child],[parent]])=>[child,parent]), ...(p.separate ?? []).flatMap(([[id],[keeper]])=>[id,keeper])])] :
+    [...new Set([...(key==='parents-charlotte'?['794']:[]),...p.groups.flatMap(({keep,drop})=>[keep[0],...drop.map(([id])=>id)]), ...(p.unlink ?? []).flatMap(([[child],[parent]])=>[child,parent]), ...(p.separate ?? []).flatMap(([[id],[keeper]])=>[id,keeper])])] :
     [p.target];
   if (action==='accept' && p.kind==='parent') ids.push(relativeId(p));
   if (action==='accept' && p.kind==='sibling') ids.push(relativeId(p),...p.parents.map(([id])=>id));
-  const label = action==='accept' ? (p.kind==='merge' ? 'Fusion validée' : 'Ajout validé') : action==='dismiss' ? 'Proposition écartée' : 'Proposition rouverte';
+  const label = action==='accept' ? (p.kind==='merge' ? (repairs.some(r=>r.key===key) || key==='parents-charlotte' ? 'Séparation validée' : 'Fusion validée') : 'Ajout validé') : action==='dismiss' ? 'Proposition écartée' : 'Proposition rouverte';
   await changeOverrides(actor, label+' · '+(p.kind==='merge' ? p.title : p.name)+' · '+key, ids, state=>{
     if ((state.revision ?? 0)!==revision) throw new ReviewConflict('L’arbre a changé. Recharge la page et compare à nouveau.');
     const row = preview(p,g,state);

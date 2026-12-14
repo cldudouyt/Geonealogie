@@ -55,3 +55,24 @@ export function analyzeDuplicates(persons: PersonRecord[], kin: Record<string, K
   const order = {certain:0,probable:1,possible:2};
   return { pairs: pairs.sort((a,b) => order[a.confidence]-order[b.confidence]), ignoredCount };
 }
+
+// Simulate the selected merges together. Even two unrelated pairs can form a cycle.
+export function wouldMergeAncestors(kin:Record<string, Kinship>, pairs:{keepId:string;deleteId:string}[]) {
+  const keep = new Map(pairs.map(p=>[p.deleteId,p.keepId]));
+  const resolve = (id:string)=>keep.get(id) ?? id;
+  const parents = new Map<string,Set<string>>();
+  for (const [id,k] of Object.entries(kin)) {
+    const target = resolve(id);
+    const set = parents.get(target) ?? new Set<string>();
+    for (const parent of k.parents) set.add(resolve(parent));
+    parents.set(target,set);
+  }
+  for (const {keepId} of pairs) {
+    const ancestors = new Set(parents.get(keepId));
+    for (const id of ancestors) {
+      if (id===keepId) return true;
+      for (const parent of parents.get(id) ?? []) ancestors.add(parent);
+    }
+  }
+  return false;
+}
