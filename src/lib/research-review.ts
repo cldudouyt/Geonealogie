@@ -25,6 +25,17 @@ function blockedMerge(p: MergeProposal, g: Graph, state: Overrides): string {
     if (!entry || g.persons.has(id) || bare(entry[1]) !== keeper) return 'Cette fiche n’est plus fusionnée comme prévu : rien à séparer.';
   }
   if (!p.groups.length && !p.separate?.length && (p.unlink ?? []).every(([[child], [parent]]) => !(g.childToParents.get(child) ?? []).includes(parent))) return 'Ces liens n’existent plus : rien à retirer.';
+  // Only detach grandparents when the four expected links still exist.
+  const parents = (id: string) => g.childToParents.get(id) ?? [];
+  if (p.key === 'copies-ramon' && (parents('69').length !== 4 ||
+      !['66','67','152','153'].every(id=>parents('69').includes(id)) ||
+      !['152','153'].every(id=>parents('66').includes(id)))) {
+    return 'Les liens entre Ramón, ses parents et ses grands-parents ont changé. Vérifie les fiches.';
+  }
+  if (p.key === 'copies-gros' && !(parents('726').includes('727') &&
+      parents('727').includes('733') && parents('733').includes('726'))) {
+    return 'La boucle d’ascendance attendue n’est plus présente. Vérifie les deux fiches Alexandre Gros.';
+  }
   const issue = mergeIssue(p, g);
   if (!issue) return '';
   const before = p.after ? catalog.find((q): q is MergeProposal => q.key===p.after && q.kind==='merge') : undefined;
@@ -87,6 +98,15 @@ function blocked(p: Proposal, g: Graph, state: Overrides): string {
   return '';
 }
 
+function otherOccupations(keep: PersonRecord, others: PersonRecord[]) {
+  const known = new Set(keep.occupations);
+  return others.flatMap(person => person.occupations.flatMap(value => {
+    if (!value.trim() || known.has(value)) return [];
+    known.add(value);
+    return [{ from: person.id, value }];
+  }));
+}
+
 function mergeView(p: MergeProposal, g: Graph) {
   const living = (person?: PersonRecord) => isPresumedAlive(person);
   const face = ([id, name]: [string, string]) => ({ id, name, facts: lifeLine(g.persons.get(id), living(g.persons.get(id))) });
@@ -101,6 +121,9 @@ function mergeView(p: MergeProposal, g: Graph) {
       if (!c.field.endsWith('DateRaw')) return { variant: false, text: `${c.label} : ${c.kept} (gardé) · ${c.other} (n° ${c.from})` };
       return { variant: false, text: hidden ? `${c.label} : dates précises différentes entre les exemplaires` : `${c.label} : ${frenchDate(c.kept)} (gardé) · ${frenchDate(c.other)} (n° ${c.from})` };
     }) : [];
+    if (keep && !hidden) for (const {from,value} of otherOccupations(keep,others)) {
+      conflicts.push({variant:true, text:'Profession conservée depuis la fiche n° '+from+' · '+value});
+    }
     const parents = [keep, ...others].map(r => (r ? g.childToParents.get(r.id) ?? [] : [])).find(list => list.length) ?? [];
     const title = parents.length ? 'Enfants de ' + parents.map(id => g.persons.get(id)?.displayName ?? id).join(' et ') : 'Conjoints et personnes sans parents renseignés';
     const section = sections.get(title) ?? { title, groups: [] };
@@ -162,6 +185,14 @@ function applyMerge(p: MergeProposal, g: Graph, state: Overrides) {
     const { edit, conflicts: all } = mergeRecords(kept, others as PersonRecord[]);
     const differing = all.filter(c => c.kind === 'conflict'), fuller = all.filter(c => c.kind === 'fuller');
     const sources = [...(recordOf(keep[0])?.sources ?? []), ...drop.flatMap(([id]) => recordOf(id)?.sources ?? [])];
+    const additions = otherOccupations(kept, others as PersonRecord[]);
+    if (additions.length) {
+      const hidden = [kept, ...others as PersonRecord[]].some(person => isPresumedAlive(person));
+      for (const {from,value} of additions) sources.push({
+        id: crypto.randomUUID(), event: 'Profession', confidence: 'unverified',
+        reference: 'Profession conservée depuis la fiche n° '+from+(hidden ? '.' : ' · '+value),
+      });
+    }
     if (differing.length || fuller.length) {
       const hidden = [kept, ...others as PersonRecord[]].some(person => isPresumedAlive(person));
       sources.push({ id: crypto.randomUUID(), event: 'Fusion', confidence: 'unverified',

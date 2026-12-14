@@ -531,15 +531,20 @@ export default async function PersonPage({ params }: PersonPageProps) {
               <h2 className="text-lg font-semibold mb-4 text-[#1c1f1c]" style={{ fontFamily: 'var(--font-serif, Georgia, serif)' }}>Conjoints</h2>
               <div className="space-y-4">
                 {spouses.map((s) => s.person && (
-                  <div key={s.familyId}>
+                  <div key={s.person.id}>
                     <PersonListItem person={s.person} />
                     <div className="ml-5 mt-1 space-y-0.5">
-                      {s.marriageDateRaw && (
+                      {s.alternatives ? <>
+                        <p className="text-xs font-semibold">Plusieurs unions ou dates à vérifier</p>
+                        {s.alternatives.map((union, i) => <p key={i} className="text-xs text-[#6c7064]">
+                          {[union.marriageDateRaw, union.marriagePlace, union.divorceDateRaw && 'Divorce le '+union.divorceDateRaw].filter(Boolean).join(' · ') || 'Union non datée'}
+                        </p>)}
+                      </> : (s.marriageDateRaw || s.marriagePlace) && (
                         <p className="text-xs text-[#6c7064]">
-                          Mariage : {s.marriageDateRaw}{s.marriagePlace && ` — ${s.marriagePlace}`}
+                          Mariage · {[s.marriageDateRaw, s.marriagePlace].filter(Boolean).join(' — ')}
                         </p>
                       )}
-                      {s.divorceDateRaw && (
+                      {!s.alternatives && s.divorceDateRaw && (
                         <p className="text-xs text-[#6c7064]">
                           Divorce : {s.divorceDateRaw}
                         </p>
@@ -562,14 +567,14 @@ export default async function PersonPage({ params }: PersonPageProps) {
         </div>
 
         {/* Card Détails */}
-        {(person.occupation || person.nationality) && (
+        {(person.occupations.length > 0 || person.nationality) && (
           <div style={{ background: 'var(--paper-card)', border: '1px solid var(--line)', borderRadius: 'var(--r-card)', padding: '20px 24px', marginTop: 20 }}>
             <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: 18, fontWeight: 500, color: 'var(--ink-900)', margin: '0 0 16px', letterSpacing: '-0.01em' }}>Détails</h3>
             <dl style={{ margin: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {person.occupation && (
+              {person.occupations.length > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-                  <dt style={{ fontSize: 13, color: 'var(--ink-500)' }}>Profession</dt>
-                  <dd style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-900)', margin: 0, textAlign: 'right' }}>{person.occupation}</dd>
+                  <dt style={{ fontSize: 13, color: 'var(--ink-500)' }}>{person.occupations.length > 1 ? 'Professions' : 'Profession'}</dt>
+                  <dd style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-900)', margin: 0, textAlign: 'right' }}>{person.occupations.join(' · ')}</dd>
                 </div>
               )}
               {person.nationality && (

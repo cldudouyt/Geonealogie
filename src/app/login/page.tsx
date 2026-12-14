@@ -8,7 +8,11 @@ const subscribe = () => () => {};
 export default function LoginPage() {
   const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
   const [state, action, pending] = useActionState(login, null);
-  useEffect(() => { if (state?.success) window.location.assign('/'); }, [state?.success]);
+  useEffect(() => {
+    if (!state?.success) return;
+    const priority = new URLSearchParams(window.location.search).get('lot') === 'gros-mercader';
+    window.location.assign(priority ? '/decouvertes/validation?lot=gros-mercader' : '/');
+  }, [state?.success]);
 
   return (
     <div

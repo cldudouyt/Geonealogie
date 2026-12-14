@@ -5,6 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import { readGedcom } from 'read-gedcom';
+import { reconcileFamilies, type UnionFacts } from './gedcom/family-reconciliation';
 import { cleanRtf } from './gedcom/rtf-cleaner';
 import { normalizeDate, extractYear } from './gedcom/date-normalizer';
 import { loadOverrides, clearOverridesCache, type NewPerson } from './overrides-store';
@@ -72,6 +73,7 @@ export interface FamilyRecord {
 }
 
 interface SpouseRelEntry {
+  alternatives?: UnionFacts[];
   spouseId: string;
   familyId: string;
   marriageDate?: string;
@@ -705,6 +707,16 @@ async function applyOverrides(s: GedcomStore): Promise<void> {
     const keepId   = finalKeeper(deleteId);
     if (keepId === deleteId || !s.persons.has(keepId)) continue;
 
+    // Derive secondary occupations from the original records at each load.
+    // This also repairs earlier merges and is reversible with the merge.
+    const keptPerson = s.persons.get(keepId)!;
+    const absorbed = s.persons.get(deleteId);
+    if (absorbed?.occupations.length) {
+      keptPerson.occupations = [...new Set([keptPerson.occupation, ...keptPerson.occupations,
+        ...absorbed.occupations].filter((v): v is string => !!v?.trim()))];
+      keptPerson.occupation ||= keptPerson.occupations[0];
+    }
+
     // Transfer children of deleteId → keepId
     const delChildren = s.parentToChildren.get(deleteId) || [];
     const keepChildren = s.parentToChildren.get(keepId) || [];
@@ -797,6 +809,26 @@ async function applyOverrides(s: GedcomStore): Promise<void> {
     if (s.parentToChildren.has(parent)) s.parentToChildren.set(parent, s.parentToChildren.get(parent)!.filter(id => id !== child));
     for (const family of s.families.values()) {
       if (family.husbandId === parent || family.wifeId === parent) family.childrenIds = family.childrenIds.filter(id => id !== child);
+    }
+  }
+
+  // The same family supplies both spouses' facts and the GEDCOM export.
+  // Never create a marriage from two parents linked by a validation.
+  for (const records of reconcileFamilies(s.families)) {
+    const f = records[0];
+    const a = f.husbandId!, b = f.wifeId!;
+    const alternatives = records.length > 1 ? records.map(({marriageDateRaw, marriagePlace, divorceDateRaw}) =>
+      ({marriageDateRaw, marriagePlace, divorceDateRaw})) : undefined;
+    for (const [id, partner] of [[a,b],[b,a]]) {
+      for (const rel of s.spouseRelations.get(id) ?? []) {
+        if (rel.spouseId !== partner) continue;
+        rel.familyId = f.id;
+        rel.alternatives = alternatives;
+        // Don't expose a disputed date as established to timelines and searches.
+        for (const key of ['marriageDateRaw','marriageDate','marriagePlace','divorceDateRaw','divorceDate'] as const) {
+          rel[key] = records.every(record=>record[key]===f[key]) ? f[key] : undefined;
+        }
+      }
     }
   }
 
@@ -893,6 +925,7 @@ export async function getSpouses(id: string) {
   return (s.spouseRelations.get(id) || []).map(rel => ({
     person: s.persons.get(rel.spouseId),
     familyId: rel.familyId,
+    alternatives: rel.alternatives,
     marriageDate: rel.marriageDate,
     marriageDateRaw: rel.marriageDateRaw,
     marriagePlace: rel.marriagePlace,
@@ -1118,7 +1151,7 @@ export async function searchPersons(query: string, limit = 20): Promise<PersonRe
     else if (surname.includes(q)) score = 6;
     else if (name.includes(q)) score = 5;
     else if (p.birthPlaceFull && normalize(p.birthPlaceFull).includes(q)) score = 3;
-    else if (p.occupation && normalize(p.occupation).includes(q)) score = 3;
+    else if (p.occupations.some(occupation => normalize(occupation).includes(q))) score = 3;
     else {
       // Multi-word query: all tokens must appear somewhere in the full name
       const tokens = q.split(/\s+/).filter(Boolean);
