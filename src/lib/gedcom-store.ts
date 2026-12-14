@@ -3,7 +3,7 @@
  * Parses the GEDCOM file once at startup and caches all data.
  */
 import fs from 'fs';
-import { unionKind, type UnionFields } from './unions';
+import { isRemarriage, unionKind, type UnionFields } from './unions';
 import { unionReference } from './union-references';
 import path from 'path';
 import { readGedcom } from 'read-gedcom';
@@ -381,23 +381,29 @@ async function buildStore(): Promise<GedcomStore> {
     const husbId = stripXref(getVal(fam.getHusband())) || undefined;
     const wifeId = stripXref(getVal(fam.getWife())) || undefined;
 
-    const marr = fam.get('MARR');
-    const marriageDateRaw = getVal(marr?.get('DATE'));
-    const marriageDate = normalizeDate(marriageDateRaw);
-    const marriagePlaceFull = getVal(marr?.get('PLAC'));
-    const marriageParsed = parsePlace(marriagePlaceFull);
-    const marriagePlace = marriageParsed ?
-      `${marriageParsed.name}${marriageParsed.county ? ', ' + marriageParsed.county : ''}` :
-      undefined;
-
+    const marriages = fam.get('MARR').arraySelect().filter(m=>getVal(m)!=='N').map(m=>{
+      const placeRaw = getVal(m.get('PLAC'));
+      const location = parsePlace(placeRaw);
+      const place = location ? [location.name, location.county].filter(Boolean).join(', ') : undefined;
+      return { dateRaw:getVal(m.get('DATE')), type:getVal(m.get('TYPE')), placeRaw, place };
+    });
     const div = fam.get('DIV');
     const divorceDateRaw = getVal(div?.get('DATE')) || undefined;
     const divorceDate = normalizeDate(divorceDateRaw);
 
+    // Keep dates paired with their own places. Multiple unclassified records
+    // are not evidence that the first date is the wedding anniversary.
+    const distinct = marriages.length>1;
+    const knownSequence = isRemarriage(marriages,divorceDateRaw) || marriages.slice(1).every(m=>m.type==='Religious marriage');
+    const main = knownSequence ? marriages[0] : undefined;
+    const marriageDateRaw = main?.dateRaw;
+    const marriageDate = normalizeDate(marriageDateRaw);
+    const marriagePlace = main?.place;
     const other = fam.get('EVEN').arraySelect().find(event => getVal(event.get('TYPE')) === 'Autre union officielle');
     const union = {
       unionStatus: getVal(fam.get('_UST')),
-      hasMarriage: marr.arraySelect().length > 0 && getVal(marr) !== 'N',
+      hasMarriage: marriages.length > 0,
+      marriages: distinct ? marriages : undefined,
       hasDivorce: div.arraySelect().length > 0 && getVal(div) !== 'N',
       otherUnionDate: getVal(other?.get('DATE')),
       otherUnionPlace: getVal(other?.get('PLAC')),
@@ -822,18 +828,32 @@ async function applyOverrides(s: GedcomStore): Promise<void> {
     }
   }
 
+  // A validated exclusion applies only to the same original family and dates.
+  for (const decision of overrides.excludedMarriages ?? []) {
+    const f = s.families.get(decision.familyId);
+    if (!f?.marriages || f.husbandId!==decision.husband || f.wifeId!==decision.wife ||
+        JSON.stringify(f.marriages.map(m=>[m.dateRaw,m.placeRaw]))!==decision.signature) continue;
+    const remaining = f.marriages.filter(m=>m.dateRaw!==decision.date);
+    if (remaining.length!==1) continue;
+    f.marriages = undefined;
+    f.marriageDateRaw = remaining[0].dateRaw;
+    f.marriageDate = normalizeDate(f.marriageDateRaw);
+    f.marriagePlace = remaining[0].place;
+  }
+
   // The same family supplies both spouses' facts and the GEDCOM export.
   // Never create a marriage from two parents linked by a validation.
   for (const records of reconcileFamilies(s.families)) {
     const f = records[0];
     const a = f.husbandId!, b = f.wifeId!;
-    const alternatives = records.length > 1 ? records.map(({marriageDateRaw, marriagePlace, divorceDateRaw, unionStatus, hasMarriage, hasDivorce, otherUnionDate}) =>
-      ({marriageDateRaw, marriagePlace, divorceDateRaw, unionStatus, hasMarriage, hasDivorce, otherUnionDate})) : undefined;
+    const alternatives = records.length > 1 ? records.map(({marriages, marriageDateRaw, marriagePlace, divorceDateRaw, unionStatus, hasMarriage, hasDivorce, otherUnionDate}) =>
+      ({marriages, marriageDateRaw, marriagePlace, divorceDateRaw, unionStatus, hasMarriage, hasDivorce, otherUnionDate})) : undefined;
     for (const [id, partner] of [[a,b],[b,a]]) {
       for (const rel of s.spouseRelations.get(id) ?? []) {
         if (rel.spouseId !== partner) continue;
         rel.familyId = f.id;
         rel.alternatives = alternatives;
+        rel.marriages = alternatives ? undefined : f.marriages;
         rel.unionStatus = records.every(r=>r.unionStatus===f.unionStatus) ? f.unionStatus : undefined;
         rel.hasMarriage = records.every(r=>r.hasMarriage);
         rel.hasDivorce = records.every(r=>r.hasDivorce);
@@ -940,6 +960,7 @@ export async function getSpouses(id: string) {
     person: s.persons.get(rel.spouseId),
     familyId: rel.familyId,
     alternatives: rel.alternatives,
+    marriages: rel.marriages,
     kind: unionKind(rel, unionReference(rel.familyId, id, rel.spouseId)?.tentative),
     reference: unionReference(rel.familyId, id, rel.spouseId),
     unionStatus: rel.unionStatus,

@@ -48,6 +48,7 @@ function blocked(p: Proposal, g: Graph, state: Overrides): string {
   if (!person && p.target.startsWith('research-')) return 'Filiation à valider au préalable · '+p.name+'.';
   if (!person || person.displayName !== p.name) return 'La fiche a été renommée, supprimée ou fusionnée. Comparaison nécessaire.';
   if (p.kind === 'date') {
+    if (p.key==='jeanne-1977' && (person.burialDateRaw!=='14 APR 1977' || person.birthDateRaw!=='8 FEB 1884')) return 'Les dates de référence ont changé. Vérifie la fiche.';
     const current = person[p.field] || '';
     if (current === p.to) return 'Date déjà présente.';
     if (current !== p.from) return 'La date de la fiche a changé.';
