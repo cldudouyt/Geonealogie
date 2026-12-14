@@ -26,7 +26,7 @@ export default function QueueView(initial:Queue) {
   const [error,setError] = useState('');
   const lot = useSearchParams().get('lot');
   const priority = lot==='gros-mercader';
-  const checks = ['cycle-weill','cycle-levy','cycle-trenel','copies-gros','copies-ramon','jeanne-1977','henriette-1820'];
+  const checks = ['cycle-weill','cycle-levy','cycle-trenel','parents-charlotte','parents-lyon','parents-haguenauer','parents-daniel','copies-gros','copies-ramon','jeanne-1977','henriette-1820'];
   const batch = lot==='erreurs' ? {id:lot, title:'Corrections à vérifier'} : lot==='rita' ? {id:lot, title:'Rita Marina et Pablo Mercader Marina'} : priority ? {id:lot, title:'Gros et Mercader'} : batches.find(b=>b.id===lot);
   const selection = lot==='erreurs' ? checks.flatMap(key=>items.filter(p=>p.key===key)) : lot==='rita' ? items.filter(p=>p.key==='rita') : priority ? ['copies-gros','copies-ramon'].flatMap(key=>items.filter(p=>p.key===key)) : batch ? items.filter(p=>p.batch===batch.id) : items;
   const rows = selection.filter(p=>p.status===tab && (!kind || p.kind===kind));
