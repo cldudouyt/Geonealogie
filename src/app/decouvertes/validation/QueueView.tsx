@@ -76,7 +76,7 @@ export default function QueueView(initial:Queue) {
         {tabs[t]} ({selection.filter(p=>p.status===t).length})</button>)}
     </nav>
     <div className="ds-fields">
-      <input type="search" aria-label="Rechercher une personne" placeholder="Rechercher une personne" value={query} onChange={e=>{setQuery(e.target.value);setConfirmation('')}}/>
+      <input type="search" aria-label="Filtrer les propositions par nom" placeholder="Filtrer par nom" value={query} onChange={e=>{setQuery(e.target.value);setConfirmation('')}}/>
       <select aria-label="Type de proposition" value={kind} disabled={busy} onChange={e=>{setKind(e.target.value);setConfirmation('')}}>
         <option value="">Tous les types</option><option value="parent">Filiations</option><option value="sibling">Frères et sœurs</option><option value="date">Dates</option><option value="archive">Documents et images</option><option value="merge">Copies de fiches</option>
       </select>
