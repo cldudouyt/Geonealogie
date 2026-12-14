@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { getPerson, clearStore, getAllPersons, getDuplicateKinships } from '@/lib/gedcom-store';
 import { loadOverrides, deletePerson, mergePerson, ignoreDoublon, type PersonEdit, mergePersonBatch } from '@/lib/overrides-store';
 import { requireRole } from '@/lib/session';
-import { analyzeDuplicates, pairKey } from '@/lib/duplicate-analysis';
+import { analyzeDuplicates, pairKey, wouldMergeAncestors } from '@/lib/duplicate-analysis';
 import { MERGE_FIELDS, type MergeField } from '@/lib/merge-fields';
 export async function previewMerge(aId: string, bId: string) {
   await requireRole('admin'); clearStore();
@@ -28,6 +28,7 @@ export async function mergePersonsAction(keepId: string, deleteId: string, choic
   edit.events = Array.from(new Map([...keep.events, ...other.events].map(e => [JSON.stringify(e), e])).values());
   const sourcesFor = (id: string) => (state.newPersons.find(p => p.id === id) ?? state.persons[id])?.sources ?? [];
   edit.sources = [...sourcesFor(keepId), ...sourcesFor(deleteId)];
+  if (wouldMergeAncestors(await getDuplicateKinships(),[{keepId,deleteId}])) throw new Error('Fusion impossible. Une personne deviendrait son propre ancêtre.');
   await mergePerson(keepId, deleteId, edit as PersonEdit, session.name, revision);
   clearStore(); revalidatePath('/', 'layout');
 }
@@ -65,6 +66,7 @@ export async function mergeDuplicatesBatchAction(selected: string[], revision: n
     edit.sources = [...sourcesFor(a.id),...sourcesFor(b.id)];
     return {keepId:a.id,deleteId:b.id,edit:edit as PersonEdit};
   });
+  if (wouldMergeAncestors(await getDuplicateKinships(),operations)) throw new Error('Fusion impossible. Une personne deviendrait son propre ancêtre.');
   await mergePersonBatch(operations,session.name,revision);
   clearStore(); revalidatePath('/', 'layout');
   return {count:operations.length};

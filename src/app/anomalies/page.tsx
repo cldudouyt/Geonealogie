@@ -278,7 +278,7 @@ export default async function AnomaliesPage({ searchParams }: { searchParams: Pr
       <p className="an-lead">{audit.filiations} liens parent-enfant · {audit.adoptions} {audit.adoptions === 1 ? 'lien adoptif' : 'liens adoptifs'} · {audit.couples} couples · {audit.siblings} paires de frères et sœurs, demi-fratries comprises.</p>
       {!audit.groups.broken.length && <p className="an-lead">Les liens de parenté et de couple sont réciproques. Les dates et les identités restent à vérifier dans les actes.</p>}
       {isAdmin && <nav className="an-actions" aria-label="Propositions de correction">
-        <Link href="/decouvertes/validation?lot=erreurs">Examiner Gros, Mercader, Haguenauer et Pimor</Link>
+        <Link href="/decouvertes/validation?lot=erreurs">Examiner les corrections des liens et des dates</Link>
         <Link href="/decouvertes/validation?lot=copies">Fiches en double</Link>
         <Link href="/decouvertes/validation?lot=web">Recherches sur les dates</Link>
       </nav>}
