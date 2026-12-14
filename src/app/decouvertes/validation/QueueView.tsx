@@ -8,12 +8,13 @@ import ArchiveVisual from '@/components/ArchiveVisual';
 
 const tabs = {pending:'À valider',blocked:'En attente',accepted:'Validées',dismissed:'Écartées'};
 const batches = [
+  {id:'fratries', title:'Parents et fratries'},
   {id:'metz', title:'Metz, Francfort et Paris'},
   {id:'alsace', title:'Alsace et Worms'},
 ];
-const types = {parent:'Filiation',date:'Date',archive:'Document'};
+const types = {sibling:'Fratrie',parent:'Filiation',date:'Date',archive:'Document'};
 export default function QueueView(initial:Queue) {
-  const [{items,revision},setQueue] = useState(initial);
+  const [{items,revision,coverage},setQueue] = useState(initial);
   const [tab,setTab] = useState<keyof typeof tabs>('pending');
   const [kind,setKind] = useState('');
   const [confirmation,setConfirmation] = useState('');
@@ -38,7 +39,7 @@ export default function QueueView(initial:Queue) {
   }
   return <main className="discover review-list">
     <Link href="/decouvertes">← Découvertes</Link>
-    <p className="folio-kicker">Recherche familiale · 13 décembre 2026</p>
+    <p className="folio-kicker">Recherche familiale</p>
     <h1>Propositions</h1>
     <p>Vérifie chaque changement avant de l’appliquer. Les références restent marquées « À vérifier » tant que les actes originaux n’ont pas été contrôlés.</p>
     <div className="ds-links">
@@ -46,6 +47,14 @@ export default function QueueView(initial:Queue) {
         <Link href="/decouvertes/validation">Tout afficher</Link></> :
         batches.map(b=><Link key={b.id} href={'/decouvertes/validation?lot='+b.id}>{b.title} · {items.filter(p=>p.batch===b.id).length} propositions →</Link>)}
     </div>
+    {batch?.id==='fratries' && <details className="review-change">
+      <summary>Bilan des {coverage.total} fiches de l’arbre actuel</summary>
+      <p>{coverage.noParents} sans parent relié, {coverage.oneParent} avec un seul parent et {coverage.twoParents} avec deux parents.</p>
+      <p>{coverage.noSiblings} sans frère ou sœur identifié par un parent commun. Cela peut simplement venir d’une filiation manquante.</p>
+      <p>Dates non renseignées · {coverage.noBirth} naissances et {coverage.noDeath} décès, personnes potentiellement en vie comprises.</p>
+      <p>{coverage.ambiguous.length} fiches avec plus de deux parents. Vérifie les liens et les éventuels doublons avant toute fusion.</p>
+      <div className="ds-links">{coverage.ambiguous.map(row=><Link key={row.id} href={'/person/'+row.id}>{row.name} ({row.count})</Link>)}</div>
+    </details>}
     <nav aria-label="État des propositions">
       {(Object.keys(tabs) as (keyof typeof tabs)[]).map(t=><button key={t} aria-pressed={tab===t} disabled={busy}
         onClick={()=>{setTab(t);setKind('');setConfirmation('');setMessage('');setError('')}}>
@@ -53,7 +62,7 @@ export default function QueueView(initial:Queue) {
     </nav>
     <div className="ds-fields">
       <select aria-label="Type de proposition" value={kind} disabled={busy} onChange={e=>{setKind(e.target.value);setConfirmation('')}}>
-        <option value="">Tous les types</option><option value="parent">Filiations</option><option value="date">Dates</option><option value="archive">Documents et images</option>
+        <option value="">Tous les types</option><option value="parent">Filiations</option><option value="sibling">Frères et sœurs</option><option value="date">Dates</option><option value="archive">Documents et images</option>
       </select>
       <Link href="/history">Historique et annulation</Link>
     </div>
@@ -63,25 +72,27 @@ export default function QueueView(initial:Queue) {
       <div className="ds-origin">{p.kind==='archive' && p.image ? 'Photographie' : types[p.kind]} · {p.hasTarget ? <Link href={'/person/'+p.target}>{p.name}</Link> : p.name}</div>
       <h3>{p.title}</h3>
       {p.kind==='archive' && p.image && <ArchiveVisual title={p.title} image={p.image} url={p.refs[0][1]} credit={p.refs[0][0]} license={p.license}/>}
-      {tab==='pending' && <p className="review-change">{p.kind==='parent' ?
+      {p.kind==='sibling' && <p className="review-change">Parents communs · {p.current}
+        {tab==='pending' && <><br/>Créer une fiche et la relier à ces deux parents. Les sources seront ajoutées aux quatre fiches.</>}</p>}
+      {tab==='pending' && p.kind!=='sibling' && <p className="review-change">{p.kind==='parent' ?
         <>Parents actuels · {p.current}<br/>{p.existing?'Relier la fiche existante':'Créer et relier une fiche avec cette identité'}. Aucune union ajoutée.</> :
         p.kind==='date' ? 'Date avant modification · '+p.current : p.image ? 'Afficher cette image depuis Wikimedia sur la fiche et dans l’album.' : 'Ajouter le lien au document sur la fiche.'}</p>}
       <p>{p.detail}</p><p className="ds-warning">{p.caution}</p>
       <div className="ds-links">{p.refs.map(([label,href])=><a target="_blank" rel="noreferrer" key={href} href={href}>{label} ↗</a>)}</div>
       {tab==='blocked' && <p className="review-change">{p.reason}</p>}
       {tab==='accepted' && <div className="ds-links"><Link href={'/person/'+p.target+'?tab=sources'}>Voir les sources</Link>
-        {p.linkedId && <Link href={'/person/'+p.linkedId}>Voir le parent</Link>}</div>}
+        {p.linkedId && <Link href={'/person/'+p.linkedId}>Voir la fiche</Link>}</div>}
       {tab==='dismissed' && <button disabled={busy} onClick={()=>submit(p,'reopen')}>Réexaminer</button>}
       {tab==='pending' && (confirmation===p.key ?
         <div className="ds-controls">
           <strong>{p.title}</strong>
-          <p>Ce changement et ses références seront enregistrés {p.kind==='parent'?'sur les deux fiches':'sur la fiche'} et visibles par la famille.</p>
+          <p>Ce changement et ses références seront enregistrés {p.kind==='sibling'?'sur les quatre fiches':p.kind==='parent'?'sur les deux fiches':'sur la fiche'} et visibles par la famille.</p>
           <div className="ds-review"><button className="primary-action" disabled={busy} onClick={()=>submit(p,'accept')}>{busy?'Enregistrement…':'Confirmer et appliquer'}</button>
             <button disabled={busy} onClick={()=>setConfirmation('')}>Annuler</button></div>
         </div> :
         <div className="ds-review"><button className="primary-action" disabled={busy} onClick={()=>{setConfirmation(p.key);setError('')}}>Valider</button>
           <button disabled={busy} onClick={()=>submit(p,'dismiss')}>Écarter</button>
-          {p.linkedId && <Link href={'/person/'+p.linkedId}>Voir le parent</Link>}
+          {p.linkedId && <Link href={'/person/'+p.linkedId}>Voir la fiche</Link>}
         </div>)}
     </article>)}
     {error && <div role="alert" className="review-result ds-warning">{error} <button onClick={()=>window.location.reload()}>Recharger</button></div>}
