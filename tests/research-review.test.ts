@@ -147,3 +147,42 @@ test('Metz evidence preserves conflicts and unlocks each ancestral branch separa
   assert.ok(persons['774'].sources?.some(s=>s.archive && !s.archive.image && s.url?.includes('museedelaresistanceenligne')));
   assert.ok(persons['574'].sources?.some(s=>s.archive && s.url?.includes('gallica.bnf.fr')));
 });
+
+test('siblings require both parents, record evidence on the whole family and roll back together',async()=>{
+  const start = await researchQueue();
+  const c = start.coverage;
+  assert.equal(c.total,c.oneParent+c.twoParents+c.noParents+c.ambiguous.length);
+  const batch = start.items.filter(p=>p.batch==='fratries');
+  assert.equal(batch.length,41);
+  assert.equal(batch.filter(p=>p.kind==='sibling').length,14);
+  assert.equal(batch.find(p=>p.key==='jacques-trenel')?.status,'pending');
+  assert.equal(batch.filter(p=>p.status==='pending').length,31);
+  const accept = async(key:string)=>decide(key,'accept',(await researchQueue()).revision,'QA');
+  await assert.rejects(accept('noemie-trenel'));
+  await assert.rejects(accept('julie-reinherz'));
+  await accept('adolphe-reinherz');
+  await assert.rejects(accept('julie-reinherz'));
+  await accept('hermine-sternberg');
+  await assert.rejects(accept('judith-katz'));
+  await accept('julie-reinherz');
+  const g = await getStore();
+  const child = 'research-julie-reinherz';
+  const parents = ['research-adolphe-reinherz','research-hermine-sternberg'];
+  assert.equal(g.persons.get(child)?.birthDateRaw,'18 JUL 1873');
+  assert.deepEqual(g.childToParents.get(child),parents);
+  assert.deepEqual(g.childToParents.get('312'),parents);
+  for (const id of parents) assert.ok(g.parentToChildren.get(id)?.includes(child));
+  assert.ok([...g.families.values()].some(f=>f.childrenIds.includes(child) && f.husbandId===parents[0] && f.wifeId===parents[1]));
+  const state = await loadOverrides();
+  const refs = batch.find(p=>p.key==='julie-reinherz')!.refs;
+  for (const id of ['312',child,...parents]) {
+    const row = state.newPersons.find(n=>n.id===id) ?? state.persons[id];
+    for (const [,url] of refs) assert.ok(row.sources?.some(s=>s.url===url && s.confidence==='unverified'));
+  }
+  await assert.rejects(accept('julie-reinherz'));
+  await restoreLatest(state.history!.at(-1)!.id,'QA');
+  assert.ok(!(await getStore()).persons.has(child));
+  assert.equal((await researchQueue()).items.find(p=>p.key==='julie-reinherz')?.status,'pending');
+  await savePersonEdit('research-hermine-sternberg',{surname:'QA'},'QA');
+  await assert.rejects(accept('julie-reinherz'));
+});

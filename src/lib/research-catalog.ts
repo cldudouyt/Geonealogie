@@ -1,3 +1,4 @@
+import { fratriesResearch } from './research-fratries';
 import { metzResearch } from './research-metz';
 import { alsaceResearch } from './research-alsace';
 import { webResearch } from './research-web';
@@ -6,11 +7,16 @@ import { web2Research } from './research-web2';
 // Only historical records. Stable keys identify an individual proposed change, never an entire batch.
 type Ref = [title: string, url: string];
 type Parent = { kind: 'parent'; sex: 'M' | 'F'; given: string; surname: string; existing?: string };
+type Sibling = {
+  kind: 'sibling'; sex: 'M' | 'F'; given: string; surname: string;
+  parents: [[id:string, name:string], [id:string, name:string]];
+  birth: string; death?: string;
+};
 type DateChange = { kind: 'date'; field: 'birthDateRaw' | 'deathDateRaw'; from: string; to: string };
 type Archive = { kind: 'archive'; title: string; image?: string; license?: string };
 export type Proposal = {
   key: string; batch?: string; target: string; name: string; hold?: string; detail: string; caution: string; refs: Ref[];
-} & (Parent | DateChange | Archive);
+} & (Parent | Sibling | DateChange | Archive);
 
 const geneanet = (label: string, query: string): Ref => [label, 'https://gw.geneanet.org/' + query];
 const isaac = geneanet('arielc1 · Isaac Aron', 'arielc1?lang=fr&n=aron&oc=4&p=isaac');
@@ -46,6 +52,7 @@ const museum: Ref = ['Bibliothèque des Arts décoratifs · DUDO 1–30','https:
 const caridad = {target:'66',name:'Caridad Eustacia María DEL RIO HERNANDEZ'};
 
 export const catalog: Proposal[] = [
+  ...fratriesResearch.map(p=>({...p, batch:'fratries'})),
   ...metzResearch.map(p=>({...p, batch:'metz'})),
   ...alsaceResearch.map(p=>({...p, batch:'alsace'})),
   ...webResearch.map(p=>({...p, batch:'web'})),
