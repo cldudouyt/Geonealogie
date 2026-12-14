@@ -18,15 +18,17 @@ const batches = [
 const types = {sibling:'Fratrie',parent:'Filiation',date:'Date',archive:'Document',merge:'Fusion'};
 export default function QueueView(initial:Queue) {
   const [{items,revision,coverage},setQueue] = useState(initial);
-  const [tab,setTab] = useState<keyof typeof tabs>('pending');
+  const params=useSearchParams();
+  const [tab,setTab] = useState<keyof typeof tabs>(params.get('etat')==='attente'?'blocked':'pending');
+  const [evidence,setEvidence]=useState<Record<string,string>>({});
   const [kind,setKind] = useState('');
   const [confirmation,setConfirmation] = useState('');
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
-  const lot = useSearchParams().get('lot');
+  const lot = params.get('lot');
   const priority = lot==='gros-mercader';
-  const checks = ['cycle-weill','cycle-levy','cycle-trenel','parents-charlotte','parents-lyon','parents-haguenauer','parents-daniel','copies-gros','copies-ramon','jeanne-1977','henriette-1820'];
+  const checks = ['cycle-weill','cycle-levy','cycle-trenel','parents-charlotte','parents-lyon','parents-haguenauer','parents-daniel','copies-gros','copies-ramon','jeanne-1977','henriette-1820','pimor-deces-1866'];
   const batch = lot==='erreurs' ? {id:lot, title:'Corrections à vérifier'} : lot==='rita' ? {id:lot, title:'Rita Marina et Pablo Mercader Marina'} : priority ? {id:lot, title:'Gros et Mercader'} : batches.find(b=>b.id===lot);
   const selection = lot==='erreurs' ? checks.flatMap(key=>items.filter(p=>p.key===key)) : lot==='rita' ? items.filter(p=>p.key==='rita') : priority ? ['copies-gros','copies-ramon'].flatMap(key=>items.filter(p=>p.key===key)) : batch ? items.filter(p=>p.batch===batch.id) : items;
   const rows = selection.filter(p=>p.status===tab && (!kind || p.kind===kind));
@@ -34,9 +36,10 @@ export default function QueueView(initial:Queue) {
     setError(''); setMessage('');
     setBusy(true);
     try {
-      const response = await reviewProposal(p.key,action,revision);
+      const response = await reviewProposal(p.key,action,revision,action==='accept' && p.canDocument ? evidence[p.key] : undefined);
       if (!response.queue) { setError(response.error); return; }
       setQueue(response.queue);
+      setEvidence(old=>({...old,[p.key]:''}));
       setMessage((p.kind==='merge' ? p.title : p.name)+' · '+(action==='accept' ? (p.kind==='merge' ? 'Correction appliquée. Elle reste annulable depuis l’historique tant qu’aucune autre modification n’a été faite.' : 'Modification appliquée avec ses sources.') : action==='reopen' ? 'Proposition rouverte.' : 'Proposition écartée. Arbre inchangé.'));
       setConfirmation('');
     } catch { setError('La réponse n’est pas arrivée. Recharge la page pour vérifier le résultat.'); }
@@ -52,7 +55,7 @@ export default function QueueView(initial:Queue) {
         <Link href="/decouvertes/validation">Tout afficher</Link></> :
         batches.map(b=><Link key={b.id} href={'/decouvertes/validation?lot='+b.id}>{b.title} · {items.filter(p=>p.batch===b.id).length} propositions →</Link>)}
     </div>
-    {lot==='erreurs' && <p>Chaque proposition se valide séparément. Les deux corrections de dates reposent sur des arbres secondaires. <Link href="/anomalies?type=liens">Revoir les incohérences →</Link></p>}
+    {lot==='erreurs' && <p>Chaque proposition se valide séparément. Les corrections de dates citent des arbres publiés. <Link href="/anomalies?type=liens">Revoir les incohérences →</Link></p>}
     {lot==='rita' && <p>Rita Marina est déjà reliée à Narciso Mercader comme épouse. Cette proposition concerne uniquement son lien de mère avec Pablo. <Link href="/tree?focus=67">Voir la branche de Pablo →</Link></p>}
     {priority && <p>Chaque correction est indépendante. Les deux hypothèses sur la famille Hauser restent en dehors de cette sélection.</p>}
     {batch?.id==='copies' && <div className="ds-links"><Link href="/decouvertes/validation?lot=gros-mercader">Examiner séparément Gros et Mercader →</Link></div>}
@@ -80,12 +83,13 @@ export default function QueueView(initial:Queue) {
       </select>
       <Link href="/history">Historique et annulation</Link>
     </div>
+    {tab==='blocked' && rows.length>0 && <p className="review-change">Si tu as vérifié une source, indique sa référence pour valider la proposition. Si la fiche a changé ou dépend d’une autre, règle d’abord le problème indiqué. Tu peux aussi écarter une proposition sans modifier l’arbre.</p>}
     <p role="status" className="review-result">{message}</p>
     {!rows.length && lot==='rita' && tab==='pending' && selection[0] && selection[0].status!=='pending' ?
       <p>Cette proposition figure dans « {tabs[selection[0].status as keyof typeof tabs]} ».</p> :
       !rows.length && (priority && tab==='pending' && selection.every(p=>p.status==='accepted') ?
       <p>Les deux corrections sont validées. <Link href="/history">Consulter l’historique</Link></p> : <p>Aucune proposition dans cette sélection.</p>)}
-    {rows.map(p=><article key={p.key} aria-label={p.name+' · '+p.title}>
+    {rows.map(p=><article id={'proposition-'+p.key} key={p.key} aria-label={p.name+' · '+p.title}>
       <div className="ds-origin">{p.kind==='merge' ? (p.separate?.length ? 'Séparation de fiches' : types.merge) : <>{p.kind==='archive' && p.image ? 'Photographie' : types[p.kind]} · {p.hasTarget ? <Link href={'/person/'+p.target}>{p.name}</Link> : p.name}</>}</div>
       <h3>{p.title}</h3>
       {p.kind==='archive' && p.image && <ArchiveVisual title={p.title} image={p.image} url={p.refs[0][1]} credit={p.refs[0][0]} license={p.license}/>}
@@ -102,26 +106,41 @@ export default function QueueView(initial:Queue) {
         </section>)}
       </div>}
       {p.kind==='sibling' && <p className="review-change">Parents communs · {p.current}
-        {tab==='pending' && <><br/>Créer une fiche et la relier à ces deux parents. Les sources seront ajoutées aux quatre fiches.</>}</p>}
-      {tab==='pending' && p.kind!=='sibling' && p.kind!=='merge' && <p className="review-change">{p.kind==='parent' ?
+        {(tab==='pending'||p.canDocument) && <><br/>Créer une fiche et la relier à ces deux parents. Les sources seront ajoutées aux quatre fiches.</>}</p>}
+      {(tab==='pending'||p.canDocument) && p.kind!=='sibling' && p.kind!=='merge' && <p className="review-change">{p.kind==='parent' ?
         <>Parents actuels · {p.current}<br/>{p.existing?'Relier la fiche existante':'Créer et relier une fiche avec cette identité'}. Aucune union ajoutée.</> :
         p.kind==='date' ? 'Date avant modification · '+p.current : p.image ? 'Afficher cette image depuis Wikimedia sur la fiche et dans l’album.' : 'Ajouter le lien au document sur la fiche.'}</p>}
       <p>{p.detail}</p><p className="ds-warning">{p.caution}</p>
       <div className="ds-links">{p.refs.map(([label,href])=><a target="_blank" rel="noreferrer" key={href} href={href}>{label} ↗</a>)}</div>
-      {tab==='blocked' && <p className="review-change">{p.reason}</p>}
+      {tab==='blocked' && <>
+        <p className="review-change"><strong>{p.canDocument?'Source à vérifier':'Vérification préalable'}</strong><br/>{p.reason}</p>
+        {!p.canDocument && <div className="ds-review">
+          {p.hasTarget && <Link href={'/person/'+p.target+'?tab=famille'}>Comparer la fiche</Link>}
+          {p.hasTarget && <Link href={'/person/'+p.target+'?tab=sources'}>Consulter les sources</Link>}
+          {(p.target.startsWith('research-') || (p.kind==='merge' && p.after) || p.kind==='sibling') &&
+            <button disabled={busy} onClick={()=>{setKind('');setTab('pending');setConfirmation('');window.scrollTo(0,0)}}>Voir les propositions à valider</button>}
+          <button disabled={busy} onClick={()=>submit(p,'dismiss')}>Écarter</button>
+        </div>}
+      </>}
       {tab==='accepted' && <div className="ds-links"><Link href={'/person/'+p.target+(p.kind==='merge' ? '' : '?tab=sources')}>{p.kind==='merge' ? 'Voir la fiche conservée' : 'Voir les sources'}</Link>
         {p.linkedId && <Link href={'/person/'+p.linkedId}>Voir la fiche</Link>}</div>}
       {tab==='dismissed' && <button disabled={busy} onClick={()=>submit(p,'reopen')}>Réexaminer</button>}
-      {tab==='pending' && (confirmation===p.key ?
+      {(tab==='pending'||p.canDocument) && (confirmation===p.key ?
         <div className="ds-controls">
           <strong>{p.title}</strong>
           {p.kind==='merge' ?
-            <p>{p.merge?.extra ? p.merge.extra+' fiches en double seront regroupées avec les fiches indiquées. ' : ''}Tout est appliqué d’un seul bloc, visible par la famille, et annulable depuis l’historique tant qu’aucune autre modification n’a été faite.</p> :
+            <p>{p.merge?.extra ? (p.merge.extra===1?'Une fiche en double sera regroupée avec la fiche indiquée. ':p.merge.extra+' fiches en double seront regroupées avec les fiches indiquées. ') : ''}Tout est appliqué d’un seul bloc, visible par la famille, et annulable depuis l’historique tant qu’aucune autre modification n’a été faite.</p> :
             <p>Ce changement et ses références seront enregistrés {p.kind==='sibling'?'sur les quatre fiches':p.kind==='parent'?'sur les deux fiches':'sur la fiche'} et visibles par la famille.</p>}
-          <div className="ds-review"><button className="primary-action" disabled={busy} onClick={()=>submit(p,'accept')}>{busy?'Enregistrement…':'Confirmer et appliquer'}</button>
+          {p.canDocument && <label className="review-evidence">Source consultée et fait vérifié
+            <textarea required maxLength={1500} rows={3} disabled={busy} value={evidence[p.key]??''}
+              placeholder="Ex. commune, année, numéro d’acte et information qui confirme la proposition"
+              onChange={e=>setEvidence({...evidence,[p.key]:e.target.value})}/>
+            <small>1 500 caractères maximum. Cette note sera visible dans les sources de la famille.</small>
+          </label>}
+          <div className="ds-review"><button className="primary-action" disabled={busy || (p.canDocument && !evidence[p.key]?.trim())} onClick={()=>submit(p,'accept')}>{busy?'Enregistrement…':'Confirmer et appliquer'}</button>
             <button disabled={busy} onClick={()=>setConfirmation('')}>Annuler</button></div>
         </div> :
-        <div className="ds-review"><button className="primary-action" disabled={busy} onClick={()=>{setConfirmation(p.key);setError('')}}>Valider</button>
+        <div className="ds-review"><button className="primary-action" disabled={busy} onClick={()=>{setConfirmation(p.key);setError('')}}>{p.canDocument?'Valider avec une source':'Valider'}</button>
           <button disabled={busy} onClick={()=>submit(p,'dismiss')}>Écarter</button>
           {p.linkedId && <Link href={'/person/'+p.linkedId}>Voir la fiche</Link>}
         </div>)}

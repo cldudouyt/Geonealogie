@@ -8,6 +8,17 @@ const article = {
   url: 'https://catxipanda.tothistoria.cat/blog/2023/03/30/algunes-mai-tornaren-una-mirada-a-les-milicianes-catalanes-2-per-soledad-bengoechea/',
 };
 const references: Record<string, UnionReference> = {
+  '1221/888/924': {
+    title: 'Archives de Paris · registres à consulter, Paris 6ᵉ et 11ᵉ',
+    url: 'https://archives.paris.fr/archives-numerisees/etat-civil-de-paris/etat-civil-a-partir-de-1860/actes-detat-civil',
+    note: 'Le GEDCOM mentionne aussi le 25 mars 1901 pour le mariage de Fernand Nathan et Renée Aaron à Paris 6ᵉ (famille 1222), suivi d’un divorce en janvier 1913. Le 11 février 1913 à Paris 11ᵉ paraît donc plus plausible pour Hélène Loeb (famille 1221). Comparer les deux actes avant de retenir cette date.',
+  },
+  '1220/911/924': {
+    title: 'Archives de Paris · naissance et reconnaissance à vérifier',
+    url: 'https://archives.paris.fr/archives-numerisees/etat-civil-de-paris/etat-civil-a-partir-de-1860/actes-detat-civil',
+    note: 'Le statut de la famille 1220 indique un mariage, mais la note de Laurence Monaque le conteste. La fiche du fils (923) cite sa naissance à Paris 14ᵉ en 1896, acte 867, et une reconnaissance à Paris 6ᵉ le 16 février 1901, acte 493. La filiation ne suffit pas à établir un mariage.',
+    tentative:true,
+  },
   '1018/66/67': {
     ...article,
     note: 'La section sur Caridad del Río date le mariage du 7 janvier 1911 et décrit la rupture du couple. Le nom de Pablo y figure sous la forme Pau Mercader Medina. L’acte de mariage reste à consulter.',

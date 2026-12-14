@@ -288,7 +288,7 @@ export default async function AnomaliesPage({ searchParams }: { searchParams: Pr
         <section className="an-section" key={key}>
           <h2>{categories[key as keyof typeof categories]} <span className="an-count">{findings.length}</span></h2>
           <ul className="an-list">
-            {findings.map(({ids, message},i) => <li key={i} className={'an-row an-row--'+(['broken','loops','chronology'].includes(key)?'err':key==='isolated'?'plain':'warn')}>
+            {findings.map(({ids, message},i) => <li key={i} className={'an-row an-row--'+(['broken','loops','chronology'].includes(key)?'err':(key==='isolated'||key==='mentioned')?'plain':'warn')}>
               <div className="an-body">
                 <p className="an-name">{store.persons.get(ids[0])?.displayName}</p>
                 <p className="an-msg">{message}</p>

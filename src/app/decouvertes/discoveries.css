@@ -82,3 +82,6 @@
 .review-merge .merge-conflict{color:#874028;font-size:15px}
 .review-merge .merge-variant{color:var(--ink-600);font-size:14px}
 .review-merge a{text-decoration:underline;text-underline-offset:3px}
+.review-evidence { display:grid; gap:6px; margin-block:14px; color:var(--ink-900); font-weight:600; }
+.review-evidence textarea { width:100%; min-width:0; border:1px solid var(--line); background:var(--paper-card); border-radius:10px; padding:12px; font:inherit; font-size:16px; font-weight:400; resize:vertical; }
+.review-evidence small { font-weight:400; }
