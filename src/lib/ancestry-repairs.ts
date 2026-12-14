@@ -2,7 +2,8 @@ import type { Proposal } from './research-catalog';
 import type { Overrides, PersonEdit } from './overrides-store';
 import { MERGE_FIELDS } from './merge-fields';
 
-type Repair = Extract<Proposal,{kind:'merge'}> & { middle: string };
+type Separation = Extract<Proposal,{kind:'merge'}>;
+type Repair = Separation & { middle: string };
 const caution = 'Les liens du fichier familial seront rétablis. Les valeurs copiées par cette fusion seront retirées de la fiche conservée si elles sont restées inchangées. Les contributions ultérieures et les sources sont conservées.';
 
 export const repairs: Repair[] = [
@@ -27,7 +28,7 @@ export const repairs: Repair[] = [
 ];
 
 const bare = (id:string) => id.replace(/@/g, '');
-export function mergeSnapshots(p: Repair, state: Overrides) {
+export function mergeSnapshots(p: Separation, state: Overrides) {
   const absorbed = p.separate![0][0][0];
   const history = state.history ?? [];
   const index = history.findLastIndex(h => h.label==='Fusion de doublons' &&
@@ -41,7 +42,7 @@ export function mergeSnapshots(p: Repair, state: Overrides) {
 }
 
 // Compare the snapshots bracketing the exact operation, not today's two profiles.
-export function restoreFields(p: Repair, state: Overrides) {
+export function restoreFields(p: Separation, state: Overrides, addEvidence=true) {
   const snapshots = mergeSnapshots(p,state);
   if (!snapshots) throw new Error('Historique de la fusion incomplet.');
   const {before,after} = snapshots;
@@ -55,7 +56,7 @@ export function restoreFields(p: Repair, state: Overrides) {
   for (const field of Object.keys(MERGE_FIELDS) as (keyof typeof MERGE_FIELDS)[]) restore(field);
   restore('events');
   const absorbed = p.separate![0][0][0];
-  for (const id of [p.target,absorbed]) {
+  if (addEvidence) for (const id of [p.target,absorbed]) {
     const record = state.persons[id] ??= {};
     (record.sources ??= []).push({id:crypto.randomUUID(), event:'Filiation', confidence:'unverified',
       reference:p.detail+' Source interne, fiches du GEDCOM familial et historique de la fusion des fiches '+p.target+' et '+absorbed+'.'});
