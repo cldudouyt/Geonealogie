@@ -64,6 +64,10 @@ function generateBio(
 
   for (const s of spouses) {
     if (!s.person) continue;
+    if (s.kind === 'remarried') {
+      lines.push(`${f ? 'Elle' : 'Il'} a épousé ${s.person.displayName}. Après leur divorce, ils se sont remariés`);
+      continue;
+    }
     if (s.kind === 'disputed' || s.kind === 'unknown') {
       lines.push(`La nature ou les dates de la relation avec ${s.person.displayName} restent à préciser`);
       continue;

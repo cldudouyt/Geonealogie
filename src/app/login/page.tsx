@@ -19,7 +19,7 @@ export default function LoginPage() {
       window.location.assign('/anomalies?type=liens');
     } else if (person && /^[a-zA-Z0-9_-]+$/.test(person)) {
       window.location.assign('/person/' + person + (tab === 'famille' || tab === 'sources' ? '?tab=' + tab : ''));
-    } else if (lot === 'gros-mercader' || lot === 'rita') window.location.assign('/decouvertes/validation?lot=' + lot);
+    } else if (lot === 'gros-mercader' || lot === 'rita' || lot === 'erreurs') window.location.assign('/decouvertes/validation?lot=' + lot);
     else window.location.assign(focus ? '/tree?focus=' + encodeURIComponent(focus) : '/');
   }, [state?.success]);
 

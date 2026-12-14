@@ -56,6 +56,7 @@ export interface NewPerson extends PersonEdit {
 export interface SourceEvidence { archive?: {title:string; image?:string; license?:string}; id: string; event: string; reference: string; url?: string; documentId?: string; confidence: 'confirmed' | 'approximate' | 'unverified' }
 export interface HistoryEntry { id: string; at: string; actor: string; label: string; personIds: string[]; before: Omit<Overrides, 'history'> }
 export interface Overrides {
+  excludedMarriages?: {familyId:string; husband:string; wife:string; date:string; signature:string}[];
   parentLinks?: {child: string; parent: string}[];
   /** Parent links of the GEDCOM file judged wrong, detached without deleting anyone. */
   removedParentLinks?: {child: string; parent: string}[];
@@ -144,6 +145,7 @@ export async function restoreLatest(entryId: string, actor: string): Promise<voi
     // Older snapshots can predate the first research decision or parent link.
     delete s.parentLinks;
     delete s.removedParentLinks;
+    delete s.excludedMarriages;
     delete s.researchDecisions;
     Object.assign(s, structuredClone(last.before));
     s.revision = revision;

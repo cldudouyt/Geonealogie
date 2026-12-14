@@ -15,6 +15,7 @@ function compatibleDate(left?: string, right?: string) {
 }
 
 function compatible(a: UnionFacts, b: UnionFacts) {
+  if (JSON.stringify(a.marriages)!==JSON.stringify(b.marriages)) return false;
   return (!a.unionStatus || !b.unionStatus || a.unionStatus === b.unionStatus)
     && compatibleDate(a.otherUnionDate, b.otherUnionDate)
     && (!a.otherUnionPlace || !b.otherUnionPlace || a.otherUnionPlace === b.otherUnionPlace)
@@ -50,7 +51,7 @@ export function reconcileFamilies(families: Map<string, FamilyRecord>) {
       // the same links, never combine different sets of children.
       if ((f.husbandId || f.wifeId) && f.childrenIds.length) {
         const key = JSON.stringify([f.husbandId, f.wifeId, [...f.childrenIds].sort(),
-          f.marriageDateRaw, f.marriagePlace, f.divorceDateRaw, f.unionStatus, f.otherUnionDate, f.otherUnionPlace, f.hasMarriage, f.hasDivorce]);
+          f.marriageDateRaw, f.marriagePlace, f.divorceDateRaw, f.unionStatus, f.otherUnionDate, f.otherUnionPlace, f.hasMarriage, f.hasDivorce, f.marriages]);
         if (singleParents.has(key)) families.delete(f.id);
         else singleParents.add(key);
       }

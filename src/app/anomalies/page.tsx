@@ -1,3 +1,5 @@
+import { robinReview } from '@/lib/marriage-review';
+import { excludeRobinDate } from './actions';
 import { auditLinks, categories } from '@/lib/link-audit';
 import Link from 'next/link';
 import { getSession } from '@/lib/session';
@@ -30,6 +32,7 @@ type Scope = 'verify' | AnomalyKind;
 type PersonDetails = Pick<PersonRecord, 'birthYear' | 'deathYear' | 'birthPlace'>;
 
 interface Params {
+  robin?: string;
   type?: string;
   q?: string;
   page?: string;
@@ -275,10 +278,12 @@ export default async function AnomaliesPage({ searchParams }: { searchParams: Pr
       <p className="an-lead">{audit.filiations} liens parent-enfant · {audit.adoptions} {audit.adoptions === 1 ? 'lien adoptif' : 'liens adoptifs'} · {audit.couples} couples · {audit.siblings} paires de frères et sœurs, demi-fratries comprises.</p>
       {!audit.groups.broken.length && <p className="an-lead">Les liens de parenté et de couple sont réciproques. Les dates et les identités restent à vérifier dans les actes.</p>}
       {isAdmin && <nav className="an-actions" aria-label="Propositions de correction">
-        <Link href="/decouvertes/validation?lot=gros-mercader">Gros et Mercader</Link>
+        <Link href="/decouvertes/validation?lot=erreurs">Examiner Gros, Mercader, Haguenauer et Pimor</Link>
         <Link href="/decouvertes/validation?lot=copies">Fiches en double</Link>
         <Link href="/decouvertes/validation?lot=web">Recherches sur les dates</Link>
       </nav>}
+      {isAdmin && params.robin==='conflit' && <p role="alert">Enregistrement impossible. Recharge la page et vérifie les dates avant de réessayer.</p>}
+      {isAdmin && params.robin==='ok' && overrides.excludedMarriages?.some(d=>d.familyId==='1304') && <p role="status">La mention de 1962 a été écartée. <Link href="/history">Voir l’historique</Link></p>}
       {Object.entries(audit.groups).map(([key, findings]) => findings.length>0 && (
         <section className="an-section" key={key}>
           <h2>{categories[key as keyof typeof categories]} <span className="an-count">{findings.length}</span></h2>
@@ -293,6 +298,16 @@ export default async function AnomaliesPage({ searchParams }: { searchParams: Pr
                   </Link>)}
                   <Link prefetch={false} href={`/tree?focus=${encodeURIComponent(ids[0])}`}>Voir la branche</Link>
                 </div>
+                {isAdmin && key==='chronology' && ids.includes('76') && ids.includes('637') && robinReview(store) && (
+                  <details style={{marginTop:12}}>
+                    <summary style={{cursor:'pointer',color:'var(--green-700)'}}>Examiner les deux dates de mariage</summary>
+                    <p className="an-msg">Le fichier familial contient deux mentions pour le couple Robin et Colchester (famille 1304). Le 9 novembre 1962 à Paris précède la naissance de Chloé. Le 1er septembre 1990 à Great and Little Tew est plausible et reste à confirmer par un acte.</p>
+                    <p className="an-msg">La validation écarte uniquement la date impossible pour ce couple. Les deux fiches garderont une note sur les dates d’origine. La dernière modification est annulable depuis l’historique.</p>
+                    <form action={excludeRobinDate.bind(null,overrides.revision ?? 0)}>
+                      <button className="primary-action" style={{marginTop:10}}>Confirmer le retrait de 1962</button>
+                    </form>
+                  </details>)}
+
               </div>
             </li>)}
           </ul>
@@ -320,7 +335,8 @@ export default async function AnomaliesPage({ searchParams }: { searchParams: Pr
           vérifiez dans les sources avant de corriger.
         </p>
       </header>
-      <p className="an-actions"><Link href="/anomalies?type=liens">Contrôler les liens des {audit.people} fiches →</Link></p>
+      <p className="an-actions"><Link href="/anomalies?type=liens">Contrôler les liens des {audit.people} fiches →</Link>
+        {isAdmin && <Link href="/decouvertes/validation?lot=erreurs">Examiner les corrections proposées →</Link>}</p>
       <SearchForm scope={scope} query={query} />
       {scope ? (
         <ScopeView
