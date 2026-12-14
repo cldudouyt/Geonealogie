@@ -1,3 +1,4 @@
+import { auditLinks, categories } from '@/lib/link-audit';
 import Link from 'next/link';
 import { getSession } from '@/lib/session';
 import { permits } from '@/lib/auth';
@@ -120,7 +121,7 @@ function SummaryView({
       <section className="an-section" aria-labelledby="an-verify">
         <h2 id="an-verify">À vérifier maintenant <span className="an-count">{toVerify.length}</span></h2>
         {toVerify.length === 0 ? (
-          <p className="an-empty">Aucune incohérence détectée dans les dates et les liens de parenté.</p>
+          <p className="an-empty">Aucune alerte dans cette sélection. Consultez aussi le contrôle des liens.</p>
         ) : (
           <>
             <ul className="an-list">
@@ -265,6 +266,41 @@ export default async function AnomaliesPage({ searchParams }: { searchParams: Pr
     currentYear: new Date().getFullYear(),
   });
 
+  const audit = auditLinks(store);
+  if (params.type === 'liens') {
+    return <main className="content-page">
+      <p className="an-back"><Link href="/anomalies">← À vérifier</Link></p>
+      <h1>Liens de l’arbre</h1>
+      <p className="an-lead">Ce contrôle porte sur les {audit.people} fiches actuelles. Il se recalcule à chaque ouverture et ne modifie aucune donnée.</p>
+      <p className="an-lead">{audit.filiations} liens parent-enfant · {audit.adoptions} {audit.adoptions === 1 ? 'lien adoptif' : 'liens adoptifs'} · {audit.couples} couples · {audit.siblings} paires de frères et sœurs, demi-fratries comprises.</p>
+      {!audit.groups.broken.length && <p className="an-lead">Les liens de parenté et de couple sont réciproques. Les dates et les identités restent à vérifier dans les actes.</p>}
+      {isAdmin && <nav className="an-actions" aria-label="Propositions de correction">
+        <Link href="/decouvertes/validation?lot=gros-mercader">Gros et Mercader</Link>
+        <Link href="/decouvertes/validation?lot=copies">Fiches en double</Link>
+        <Link href="/decouvertes/validation?lot=web">Recherches sur les dates</Link>
+      </nav>}
+      {Object.entries(audit.groups).map(([key, findings]) => findings.length>0 && (
+        <section className="an-section" key={key}>
+          <h2>{categories[key as keyof typeof categories]} <span className="an-count">{findings.length}</span></h2>
+          <ul className="an-list">
+            {findings.map(({ids, message},i) => <li key={i} className={'an-row an-row--'+(['broken','loops','chronology'].includes(key)?'err':key==='isolated'?'plain':'warn')}>
+              <div className="an-body">
+                <p className="an-name">{store.persons.get(ids[0])?.displayName}</p>
+                <p className="an-msg">{message}</p>
+                <div className="an-actions" style={{overflowWrap:'anywhere'}}>
+                  {ids.map(id=>store.persons.has(id) && <Link prefetch={false} key={id} href={`/person/${encodeURIComponent(id)}?tab=famille`}>
+                    {store.persons.get(id)?.displayName} · n° {id}
+                  </Link>)}
+                  <Link prefetch={false} href={`/tree?focus=${encodeURIComponent(ids[0])}`}>Voir la branche</Link>
+                </div>
+              </div>
+            </li>)}
+          </ul>
+        </section>
+      ))}
+    </main>;
+  }
+
   const query = (params.q ?? '').trim().slice(0, 100);
   const requested = params.type ?? (params.severity === 'err' || params.severity === 'warn' ? 'verify' : '');
   const scope: Scope | null = requested === 'verify' ? 'verify' : COMPLETION_KINDS.find(c => c.kind === requested)?.kind ?? null;
@@ -284,6 +320,7 @@ export default async function AnomaliesPage({ searchParams }: { searchParams: Pr
           vérifiez dans les sources avant de corriger.
         </p>
       </header>
+      <p className="an-actions"><Link href="/anomalies?type=liens">Contrôler les liens des {audit.people} fiches →</Link></p>
       <SearchForm scope={scope} query={query} />
       {scope ? (
         <ScopeView

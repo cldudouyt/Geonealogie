@@ -15,7 +15,9 @@ export default function LoginPage() {
     const focus = params.get('focus');
     const person = params.get('person');
     const tab = params.get('tab');
-    if (person && /^[a-zA-Z0-9_-]+$/.test(person)) {
+    if (params.get('audit') === 'liens') {
+      window.location.assign('/anomalies?type=liens');
+    } else if (person && /^[a-zA-Z0-9_-]+$/.test(person)) {
       window.location.assign('/person/' + person + (tab === 'famille' || tab === 'sources' ? '?tab=' + tab : ''));
     } else if (lot === 'gros-mercader' || lot === 'rita') window.location.assign('/decouvertes/validation?lot=' + lot);
     else window.location.assign(focus ? '/tree?focus=' + encodeURIComponent(focus) : '/');

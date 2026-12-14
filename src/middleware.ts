@@ -11,7 +11,9 @@ export async function middleware(request: NextRequest) {
     const focus = request.nextUrl.searchParams.get('focus');
     const person = pathname.match(/^\/person\/([a-zA-Z0-9_-]+)$/);
     const tab = request.nextUrl.searchParams.get('tab');
-    if (person) {
+    if (pathname === '/anomalies' && request.nextUrl.searchParams.get('type') === 'liens') {
+      login.searchParams.set('audit', 'liens');
+    } else if (person) {
       login.searchParams.set('person', person[1]);
       if (tab === 'famille' || tab === 'sources') login.searchParams.set('tab', tab);
     } else if (pathname === '/decouvertes/validation' && (lot === 'gros-mercader' || lot === 'rita')) {
