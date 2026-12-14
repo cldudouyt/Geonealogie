@@ -11,6 +11,7 @@ const batches = [
   {id:'metz', title:'Metz, Francfort et Paris'},
   {id:'alsace', title:'Alsace et Worms'},
   {id:'web', title:'Recherche en ligne · arbres publics'},
+  {id:'web2', title:'Recherche en ligne · décédés avant 2000'},
 ];
 const types = {parent:'Filiation',date:'Date',archive:'Document'};
 export default function QueueView(initial:Queue) {

@@ -25,7 +25,7 @@ type Graph = Awaited<ReturnType<typeof getStore>>;
 function historical(graph: Graph, id: string) {
   const person = graph.persons.get(id)!;
   const birth = year(person.birthYear), death = year(person.deathYear);
-  if ((birth !== undefined && birth <= 1925) || (death !== undefined && death <= 1950)) return true;
+  if ((birth !== undefined && birth <= 1925) || (death !== undefined && death <= 1999)) return true;
   const born = (other: string) => year(graph.persons.get(other)?.birthYear) ?? 9999;
   const spouses = (graph.spouseRelations.get(id) ?? []).map(s => s.spouseId);
   return (graph.childToParents.get(id) ?? []).some(other => born(other) <= 1850) ||
@@ -46,7 +46,7 @@ test('every proposal concerns a historical person, names its evidence and states
     const person = graph.persons.get(p.target);
     assert.ok(person, `${p.key}: fiche ${p.target} introuvable`);
     assert.equal(person.displayName, p.name, `${p.key}: nom différent de la fiche`);
-    assert.ok(historical(graph, p.target), `${p.key}: ${p.name} n’est pas établie comme personne historique (naissance au plus en 1925, décès au plus en 1950, parent né au plus en 1850, conjoint ou enfant né au plus en 1900)`);
+    assert.ok(historical(graph, p.target), `${p.key}: ${p.name} n’est pas établie comme personne historique (naissance au plus en 1925, décès connu au plus en 1999, parent né au plus en 1850, conjoint ou enfant né au plus en 1900)`);
     if (p.kind === 'parent' && p.existing) {
       const parent = graph.persons.get(p.existing);
       assert.ok(parent, `${p.key}: fiche parente ${p.existing} introuvable`);
