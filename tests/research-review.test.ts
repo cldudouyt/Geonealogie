@@ -4,7 +4,9 @@ import { mkdtemp, copyFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { decide, researchQueue } from '../src/lib/research-review';
-import { getStore, clearStore } from '../src/lib/gedcom-store';
+import { spousesOutsideLine } from '../src/components/tree/ancestor-spouses';
+import { buildAncestorLayout } from '../src/components/tree/useAncestorLayout';
+import { getStore, clearStore, getTreeCentered } from '../src/lib/gedcom-store';
 import { loadOverrides, restoreLatest, savePersonEdit } from '../src/lib/overrides-store';
 import { readEditSource } from '../src/lib/edit-source';
 
@@ -20,6 +22,19 @@ before(async()=>{
 });
 after(async()=>{ await rm(dir,{recursive:true,force:true}); });
 
+test('Rita appears as Narciso’s spouse without inventing a filiation for Pablo', async () => {
+  for (const [focus, depth] of [['67', 1], ['69', 2]] as const) {
+    const tree = await getTreeCentered(focus, depth);
+    const lineage = new Set(buildAncestorLayout(tree, depth).map(p=>p.id));
+    assert.ok(lineage.has('403'));
+    assert.ok(!lineage.has('404'));
+    assert.deepEqual(spousesOutsideLine(tree, lineage).get('403')?.map(p=>p.id), ['404']);
+    assert.ok(!tree.links.some(l=>l.source==='404' && l.target==='67' && l.type==='parent'));
+  }
+  const pilar = await getTreeCentered('156', 1);
+  assert.ok(!spousesOutsideLine(pilar, new Set(['156','403','404'])).has('403'));
+});
+
 test('reviewing records does not apply any changes, and acceptance can be rolled back',async()=>{
   const start=await loadOverrides();
   const q=await researchQueue();
@@ -31,6 +46,10 @@ test('reviewing records does not apply any changes, and acceptance can be rolled
   await decide('rita','accept',q.revision,'QA');
   const g=await getStore();
   assert.ok(g.childToParents.get('67')?.includes('404'));
+  const tree = await getTreeCentered('67', 1);
+  const lineage = new Set(buildAncestorLayout(tree, 1).map(p=>p.id));
+  assert.ok(lineage.has('404'));
+  assert.ok(!spousesOutsideLine(tree, lineage).has('403'));
   assert.ok(g.parentToChildren.get('404')?.includes('67'));
   assert.ok([...g.families.values()].some(f=>f.childrenIds.includes('67') && f.wifeId==='404'));
   const now=await loadOverrides();

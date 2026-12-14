@@ -974,9 +974,9 @@ export async function getTreeCentered(rootId: string, generations = 2): Promise<
   for (const id of [...directLineIds, ...descendantIds]) nodeIds.add(id);
 
   for (const id of directLineIds) {
-    if (id === rootId) {
-      for (const rel of (s.spouseRelations.get(id) || [])) nodeIds.add(rel.spouseId);
-    } else {
+    // A spouse can be known even when the child's other parent is unrecorded.
+    for (const rel of (s.spouseRelations.get(id) || [])) nodeIds.add(rel.spouseId);
+    if (id !== rootId) {
       const directLineChildren = (s.parentToChildren.get(id) || []).filter(cid => directLineIds.has(cid));
       for (const child of directLineChildren) {
         for (const coParentId of (s.childToParents.get(child) || [])) {

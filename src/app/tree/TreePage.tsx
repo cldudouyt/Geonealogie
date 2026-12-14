@@ -10,6 +10,28 @@ import TreeVertical from '@/components/tree/TreeVertical';
 import TreeRadial from '@/components/tree/TreeRadial';
 import TreeListeSosa from '@/components/tree/TreeListeSosa';
 
+import { useAncestorLayout } from '@/components/tree/useAncestorLayout';
+import { spousesOutsideLine } from '@/components/tree/ancestor-spouses';
+
+function OtherPartners({ data, generations, select }: {
+  data: TreeData; generations: number; select: (id: string) => void;
+}) {
+  const ancestors = useAncestorLayout(data, generations);
+  const partners = spousesOutsideLine(data, new Set(ancestors.map(p => p.id)));
+  if (!partners.size) return null;
+  const names = new Map(ancestors.map(p => [p.id, p.displayName]));
+  return <section style={{ padding: 16, borderTop: '1px solid #e9e2d2', overflowWrap: 'anywhere' }}>
+    <h3 style={{ fontSize: 16, marginBottom: 8 }}>Conjoints hors de la lignée directe</h3>
+    {[...partners].map(([id, others]) => <div key={id} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 6 }}>
+      <strong>{names.get(id)}</strong>
+      {others.map(partner => <button key={partner.id} type="button" className="secondary-action"
+        style={{ minHeight: 44, whiteSpace: 'normal' }} onClick={() => select(partner.id)}>
+        {partner.displayName}
+      </button>)}
+    </div>)}
+  </section>;
+}
+
 interface PersonSuggestion {
   id: string;
   displayName: string;
@@ -731,6 +753,7 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
                 <TreeListeSosa treeData={treeData} generations={generations} />
               </div>
             )}
+            {view !== 'vertical' && <OtherPartners data={treeData} generations={generations} select={selectNode} />}
           </div>
         )}
       </div>

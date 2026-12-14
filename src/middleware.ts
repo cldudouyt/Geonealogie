@@ -7,8 +7,12 @@ export async function middleware(request: NextRequest) {
   if (!session) {
     if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Connexion requise.' }, { status: 401 });
     const login = new URL('/login', request.url);
-    if (pathname === '/decouvertes/validation' && request.nextUrl.searchParams.get('lot') === 'gros-mercader') {
-      login.searchParams.set('lot', 'gros-mercader');
+    const lot = request.nextUrl.searchParams.get('lot');
+    const focus = request.nextUrl.searchParams.get('focus');
+    if (pathname === '/decouvertes/validation' && (lot === 'gros-mercader' || lot === 'rita')) {
+      login.searchParams.set('lot', lot);
+    } else if (pathname === '/tree' && focus) {
+      login.searchParams.set('focus', focus);
     }
     return NextResponse.redirect(login);
   }
