@@ -17,11 +17,6 @@ const pierrebenoliel = tree('pierrebenoliel · Samuel Coriat', 'pierrebenoliel?l
 const dgordon = tree('dgordon · Judas Coriat', 'dgordon?lang=en&m=P&v=judas');
 const haguenauerGeni = page('Geni · Moïse Haguenauer', 'https://www.geni.com/people/Mo%C3%AFse-Haguenauer/6000000010906945473');
 
-const nathan = { target: '562', name: 'Benjamin NATHAN' };
-const nathanTree = tree('Muriel Lévy · Famille Nathan', 'muriellise?lang=fr&m=N&v=NATHAN');
-const nathanDetail = 'L’arbre de Muriel Lévy donne Benjamin Nathan, 1838-1921, marié en 1866 à Caroline Charlotte Haguenauer, 1840-1910, pour fils d’Emmanuel Nathan et de Madeleine Proops. Le mariage du 14 juin 1866 à Strasbourg et les années concordent avec la fiche.';
-const nathanCaution = 'Un seul arbre explicite, sans acte cité. L’index Geneanet nomme l’époux « Benjamin Emmanuel » au mariage de 1866, ce qui va dans le sens du prénom du père sans le démontrer. Vérifier l’acte de mariage de Strasbourg.';
-
 const picard = { target: '838', name: 'Renée PICARD' };
 const picardTree = tree('Sylvie Gavand · Famille Picard', 'sylviegavand?lang=fr&m=N&v=PICARD');
 const picardCheck = 'Source unique, sans acte cité et avec les années seules. Vérifier l’acte du mariage du 7 août 1906 à Paris.';
@@ -90,10 +85,6 @@ export const webResearch: Proposal[] = [
     hold: 'Une seule généalogie pour la mère.',
     detail: 'Seul l’arbre dgordon donne Meriem, dite Mery, Serfaty pour épouse de Samuel Coriat et mère de Judas.',
     caution: 'Vérifier le mariage de Samuel Coriat et la graphie du nom de la mère dans les actes d’Oran.', refs: [dgordon] },
-  { key: 'emmanuel-nathan', ...nathan, kind: 'parent', sex: 'M', given: 'Emmanuel', surname: 'NATHAN',
-    hold: 'Une seule généalogie explicite, sans acte cité.', detail: nathanDetail, caution: nathanCaution, refs: [nathanTree] },
-  { key: 'madeleine-proops', ...nathan, kind: 'parent', sex: 'F', given: 'Madeleine', surname: 'PROOPS',
-    hold: 'Une seule généalogie, sans acte cité.', detail: nathanDetail, caution: nathanCaution, refs: [nathanTree] },
   { key: 'alexandre-picard', ...picard, kind: 'parent', sex: 'M', given: 'Alexandre', surname: 'PICARD',
     hold: 'Une seule généalogie, sans acte cité.',
     detail: 'L’arbre de Sylvie Gavand classe Renée Picard, 1886-1973, mariée en 1906 à Pierre Salomon Haguenauer, 1882-1945, parmi les enfants d’Alexandre Picard, né en 1860. Le mariage de 1906 et les années concordent avec la fiche.',

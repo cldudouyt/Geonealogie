@@ -22,9 +22,9 @@ after(async () => { await rm(dir, { recursive: true, force: true }); });
 test('online research: holds stay locked and accepted proposals land on the right records', async () => {
   const queue = await researchQueue();
   const web = queue.items.filter(p => p.batch === 'web');
-  assert.equal(web.length, 17);
+  assert.equal(web.length, 15);
   assert.equal(web.filter(p => p.status === 'pending').length, 8);
-  assert.equal(web.filter(p => p.status === 'blocked').length, 9);
+  assert.equal(web.filter(p => p.status === 'blocked').length, 7);
   assert.ok(web.filter(p => p.status === 'blocked').every(p => p.hold));
   for (const p of web.filter(p => p.hold)) await assert.rejects(decide(p.key, 'accept', queue.revision, 'QA'), p.key);
 
