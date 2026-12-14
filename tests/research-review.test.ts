@@ -24,7 +24,7 @@ test('reviewing records does not apply any changes, and acceptance can be rolled
   const start=await loadOverrides();
   const q=await researchQueue();
   assert.equal(q.items.length,new Set(q.items.map(p=>p.key)).size);
-  assert.ok(q.items.every(p=>p.refs.length && p.refs.every(([,url])=>new URL(url).protocol==='https:')));
+  assert.ok(q.items.filter(p=>p.kind!=='merge').every(p=>p.refs.length && p.refs.every(([,url])=>new URL(url).protocol==='https:')));
   assert.deepEqual(await loadOverrides(),start);
   await assert.rejects(decide('egle','accept',q.revision,'QA'));
   await assert.rejects(decide('unknown','accept',q.revision,'QA'));

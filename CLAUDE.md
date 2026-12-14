@@ -50,6 +50,8 @@ src/
     state-store.ts         — Lecture/écriture versionnée générique (kv_state)
     auth.ts                — Authentification, rôles, sessions signées
     duplicate-analysis.ts  — Détection et éligibilité de fusion des doublons
+    research-copies.ts     — Copies de fiches restantes, par unité de fusion (page Propositions, lot « Copies de fiches »)
+    copies-merge.ts        — Règles de fusion des copies : champs, conflits, contrôle du graphe avant application
     ai.ts                  — Client Gemini (@google/genai) + runAgentsInParallel
     types/                 — Types TypeScript
 scripts/
@@ -135,6 +137,7 @@ const results = await runAgentsInParallel([
 
 ## Données
 - Fichier GEDCOM source : `Dudouyt Heredis 2014-Export.ged`, parsé en mémoire au démarrage (pas de rechargement à chaud — redémarrer après modification du fichier)
+- `data/overrides.json` porte déjà 76 fusions anciennes (`mergedPersons`) : l'état réel de l'arbre part du GEDCOM **plus** ce fichier, pas du GEDCOM seul. Elles ont laissé des fiches à 3 ou 4 parents (parents non fusionnés) ; les propositions « Copies de fiches » (`kind: 'merge'`) terminent ce travail, avec contrôle du graphe avant chaque application et annulation par l'historique.
 - Overrides manuels stockés dans Postgres Neon (via `overrides-store.ts`, table `kv_state`), avec contrôle de version (`kvReadVersion`/`kvCompareSet`) pour éviter les écrasements concurrents
 - Photos : Vercel Blob (`BLOB_READ_WRITE_TOKEN`)
 - Géocodage : API Nominatim (OpenStreetMap)

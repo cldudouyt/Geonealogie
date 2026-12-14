@@ -72,3 +72,13 @@
 .review-list .review-result:not(:empty){position:sticky;top:12px;bottom:80px;background:#fffdf9;padding:14px;border:1px solid var(--green-600);margin:12px 0;z-index:3;border-radius:12px}
 .review-list nav button{flex:auto}
 @media(max-width:670px){.review-list nav button{flex:1 1 43%;padding:8px;font-size:14px}}
+
+.review-merge{margin:12px 0}
+.review-merge h4{margin:16px 0 8px;font-size:16px}
+.review-merge ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.review-merge>section>ul>li{padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:#fffdf9}
+.review-merge li ul{margin-top:6px;gap:2px}
+.review-merge .merge-facts{font-size:15px;color:var(--ink-600)}
+.review-merge .merge-conflict{color:#874028;font-size:15px}
+.review-merge .merge-variant{color:var(--ink-600);font-size:14px}
+.review-merge a{text-decoration:underline;text-underline-offset:3px}

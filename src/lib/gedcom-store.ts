@@ -691,10 +691,19 @@ async function applyOverrides(s: GedcomStore): Promise<void> {
   // IDs in overrides may have leading/trailing @ (GEDCOM format) — normalize them
   const cleanId = (id: string) => id.replace(/@/g, '');
 
-  for (const [rawDeleteId, rawKeepId] of Object.entries(overrides.mergedPersons || {})) {
+  // A person merged into someone who was later merged elsewhere (A→B, B→C) must
+  // end up on C whatever the order of the entries, so follow the chain.
+  const mergeTarget = new Map(Object.entries(overrides.mergedPersons || {}).map(([from, to]) => [cleanId(from), cleanId(to)]));
+  const finalKeeper = (id: string) => {
+    const seen = new Set<string>();
+    while (mergeTarget.has(id) && !seen.has(id)) { seen.add(id); id = mergeTarget.get(id)!; }
+    return id;
+  };
+
+  for (const rawDeleteId of Object.keys(overrides.mergedPersons || {})) {
     const deleteId = cleanId(rawDeleteId);
-    const keepId   = cleanId(rawKeepId);
-    if (!s.persons.has(keepId)) continue;
+    const keepId   = finalKeeper(deleteId);
+    if (keepId === deleteId || !s.persons.has(keepId)) continue;
 
     // Transfer children of deleteId → keepId
     const delChildren = s.parentToChildren.get(deleteId) || [];
@@ -764,6 +773,31 @@ async function applyOverrides(s: GedcomStore): Promise<void> {
     s.parentToChildren.delete(deleteId);
     s.spouseRelations.delete(deleteId);
     s.persons.delete(deleteId);
+  }
+
+  // ─── Family records follow merges and deletions ────────────────────────────
+  // Without this, the GEDCOM export and the network graph still point at
+  // persons that no longer exist.
+  const survivor = (id: string) => {
+    const keeper = finalKeeper(id);
+    return s.persons.has(keeper) ? keeper : undefined;
+  };
+  for (const family of s.families.values()) {
+    family.husbandId = family.husbandId ? survivor(family.husbandId) : undefined;
+    family.wifeId = family.wifeId ? survivor(family.wifeId) : undefined;
+    family.childrenIds = [...new Set(family.childrenIds.map(survivor).filter((id): id is string => !!id))];
+  }
+
+  // A parent link judged wrong (often brought in by a merge) is detached once
+  // merges are settled, between the records that survive.
+  for (const link of overrides.removedParentLinks ?? []) {
+    const child = survivor(cleanId(link.child)), parent = survivor(cleanId(link.parent));
+    if (!child || !parent) continue;
+    if (s.childToParents.has(child)) s.childToParents.set(child, s.childToParents.get(child)!.filter(id => id !== parent));
+    if (s.parentToChildren.has(parent)) s.parentToChildren.set(parent, s.parentToChildren.get(parent)!.filter(id => id !== child));
+    for (const family of s.families.values()) {
+      if (family.husbandId === parent || family.wifeId === parent) family.childrenIds = family.childrenIds.filter(id => id !== child);
+    }
   }
 
   // ─── Deduplicate relation lists ──────────────────────────────────────────

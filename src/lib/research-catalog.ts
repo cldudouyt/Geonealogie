@@ -3,6 +3,8 @@ import { metzResearch } from './research-metz';
 import { alsaceResearch } from './research-alsace';
 import { webResearch } from './research-web';
 import { web2Research } from './research-web2';
+import { copiesResearch } from './research-copies';
+import type { CopyGroup, CopySeparate, CopyUnlink } from './copies-merge';
 
 // Only historical records. Stable keys identify an individual proposed change, never an entire batch.
 type Ref = [title: string, url: string];
@@ -14,9 +16,10 @@ type Sibling = {
 };
 type DateChange = { kind: 'date'; field: 'birthDateRaw' | 'deathDateRaw'; from: string; to: string };
 type Archive = { kind: 'archive'; title: string; image?: string; license?: string };
+type Merge = { kind: 'merge'; title: string; groups: CopyGroup[]; unlink?: CopyUnlink[]; separate?: CopySeparate[]; after?: string };
 export type Proposal = {
   key: string; batch?: string; target: string; name: string; hold?: string; detail: string; caution: string; refs: Ref[];
-} & (Parent | Sibling | DateChange | Archive);
+} & (Parent | Sibling | DateChange | Archive | Merge);
 
 const geneanet = (label: string, query: string): Ref => [label, 'https://gw.geneanet.org/' + query];
 const isaac = geneanet('arielc1 · Isaac Aron', 'arielc1?lang=fr&n=aron&oc=4&p=isaac');
@@ -51,7 +54,14 @@ const puigventos: Ref = ['Eduard Puigventós i López · Ramón Mercader, el hom
 const museum: Ref = ['Bibliothèque des Arts décoratifs · DUDO 1–30','https://collections.madparis.fr/en/document/collections/652fac4d367c571c410a745f'];
 const caridad = {target:'66',name:'Caridad Eustacia María DEL RIO HERNANDEZ'};
 
+// Tidying the tree itself: no outside source, and the people concerned may be alive.
+const copies: Proposal[] = copiesResearch.map(({ groups, unlink, separate, after, title, key, detail, caution }) => {
+  const [target, name] = groups[0]?.keep ?? unlink?.[0][0] ?? separate![0][1];
+  return { key, batch: 'copies', target, name, kind: 'merge', title, groups, unlink, separate, after, detail, caution, refs: [] };
+});
+
 export const catalog: Proposal[] = [
+  ...copies,
   ...fratriesResearch.map(p=>({...p, batch:'fratries'})),
   ...metzResearch.map(p=>({...p, batch:'metz'})),
   ...alsaceResearch.map(p=>({...p, batch:'alsace'})),

@@ -6,10 +6,11 @@ import PersonTabs from '@/components/PersonTabs';
 import SourcesSection from '@/components/SourcesSection';
 import { BookmarkPerson } from '@/components/ResearchBookmarks';
 import { PersonJourney } from '@/components/PersonalJourney';
-import { loadOverrides } from '@/lib/overrides-store';
+import { loadOverrides, mergedInto } from '@/lib/overrides-store';
 export const dynamic = 'force-dynamic';
 
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import ShareButton from '@/components/ui/ShareButton';
 
 const EVENT_TYPE_FR: Record<string, string> = {
@@ -110,6 +111,8 @@ export default async function PersonPage({ params }: PersonPageProps) {
 
   const person = await getPerson(id);
   if (!person) {
+    const keeper = mergedInto((await loadOverrides()).mergedPersons, id);
+    if (keeper && keeper !== id && await getPerson(keeper)) redirect('/person/' + encodeURIComponent(keeper));
     return (
       <div className="min-h-full flex items-center justify-center bg-[#f4f1ea]">
         <div className="text-center">

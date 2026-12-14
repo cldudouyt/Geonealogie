@@ -57,6 +57,8 @@ export interface SourceEvidence { archive?: {title:string; image?:string; licens
 export interface HistoryEntry { id: string; at: string; actor: string; label: string; personIds: string[]; before: Omit<Overrides, 'history'> }
 export interface Overrides {
   parentLinks?: {child: string; parent: string}[];
+  /** Parent links of the GEDCOM file judged wrong, detached without deleting anyone. */
+  removedParentLinks?: {child: string; parent: string}[];
   researchDecisions?: Record<string, 'accepted' | 'dismissed'>;
   revision?: number;
   personVersions?: Record<string, number>;
@@ -74,6 +76,16 @@ export interface Overrides {
 
 const empty = (): Overrides => ({ persons: {}, newPersons: [], deletedPersonIds: [], mergedPersons: {}, ignoredDoublons: [], revision: 0, history: [] });
 export async function loadOverrides(): Promise<Overrides> { return readState('overrides', empty()); }
+/** The record a merged id now lives on, following chains of merges; undefined when the id was never merged. */
+export function mergedInto(merged: Record<string, string> | undefined, id: string): string | undefined {
+  const bare = (value: string) => value.replace(/@/g, '');
+  const map = new Map(Object.entries(merged ?? {}).map(([from, to]) => [bare(from), bare(to)]));
+  let current = bare(id);
+  if (!map.has(current)) return undefined;
+  const seen = new Set<string>();
+  while (map.has(current) && !seen.has(current)) { seen.add(current); current = map.get(current)!; }
+  return current;
+}
 export function clearOverridesCache(): void {}
 export async function commitOverridesToGitHub(): Promise<void> {}
 export async function changeOverrides<R>(actor: string, label: string, personIds: string[], change: (state: Overrides) => R): Promise<R> {
@@ -131,6 +143,7 @@ export async function restoreLatest(entryId: string, actor: string): Promise<voi
     const revision = s.revision;
     // Older snapshots can predate the first research decision or parent link.
     delete s.parentLinks;
+    delete s.removedParentLinks;
     delete s.researchDecisions;
     Object.assign(s, structuredClone(last.before));
     s.revision = revision;

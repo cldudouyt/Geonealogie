@@ -40,6 +40,8 @@ test('every proposal concerns a historical person, names its evidence and states
   for (const p of catalog) {
     assert.ok(p.detail.trim().length >= 20, `${p.key}: détail trop court`);
     assert.ok(p.caution.trim().length >= 10, `${p.key}: avertissement manquant`);
+    // Copies of records are tidy-ups of the tree itself, checked by research-copies.test.ts, and cite no outside source.
+    if (p.kind === 'merge') continue;
     assert.ok(p.refs.length > 0 && p.refs.every(([title, url]) => title.trim() && new URL(url).protocol === 'https:'), `${p.key}: références`);
     if (p.target.startsWith('research-')) {
       assert.ok(catalog.some(q => q.kind === 'parent' && !q.existing && 'research-' + q.key === p.target), `${p.key}: la fiche ${p.target} n’est créée par aucune proposition`);
@@ -60,7 +62,7 @@ test('every proposal concerns a historical person, names its evidence and states
 test('no proposal is blocked by accident: only a declared hold or a missing ancestor blocks it', async () => {
   const queue = await researchQueue();
   for (const item of queue.items) {
-    if (item.hold || item.kind === 'sibling' || item.target.startsWith('research-')) continue;
+    if (item.hold || item.kind === 'sibling' || item.kind === 'merge' || item.target.startsWith('research-')) continue;
     assert.equal(item.status, 'pending', `${item.key}: ${item.reason}`);
   }
 });

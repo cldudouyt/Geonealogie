@@ -1,7 +1,8 @@
-import { getStore, clearStore } from './gedcom-store';
+import { getStore, clearStore, isPresumedAlive, type PersonRecord } from './gedcom-store';
 import { changeOverrides, loadOverrides, type Overrides, type SourceEvidence } from './overrides-store';
 import { catalog, type Proposal } from './research-catalog';
 import { parseStrictFullDate } from './gedcom/date-normalizer';
+import { frenchDate, lifeLine, mergeIssue, mergeRecords } from './copies-merge';
 
 type Graph = Awaited<ReturnType<typeof getStore>>;
 const norm = (name:string) => name.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
@@ -9,8 +10,29 @@ const display = (raw:string) => {
   const d = parseStrictFullDate(raw);
   return d ? new Date(d.iso).toLocaleDateString('fr-FR',{dateStyle:'long',timeZone:'UTC'}) : raw || 'Non renseignée';
 };
+type MergeProposal = Extract<Proposal, { kind: 'merge' }>;
+const bare = (id: string) => id.replace(/@/g, '');
+function blockedMerge(p: MergeProposal, g: Graph, state: Overrides): string {
+  const expected = [...p.groups.flatMap(({ keep, drop }) => [keep, ...drop]), ...(p.unlink ?? []).flat(), ...(p.separate ?? []).map(([, keeper]) => keeper)];
+  const gone = expected.filter(([id, name]) => g.persons.get(id)?.displayName !== name);
+  if (gone.length) {
+    return p.groups.some(({ drop }) => drop.some(([id]) => state.mergedPersons?.[id])) ?
+      'Ces fiches ont déjà été fusionnées, par une autre proposition ou depuis la page Doublons.' :
+      'Une fiche a été renommée, supprimée ou fusionnée ('+gone.slice(0,3).map(([id,name])=>name+' n° '+id).join(', ')+'). Comparaison nécessaire.';
+  }
+  for (const [[id], [keeper]] of p.separate ?? []) {
+    const entry = Object.entries(state.mergedPersons ?? {}).find(([from]) => bare(from) === id);
+    if (!entry || g.persons.has(id) || bare(entry[1]) !== keeper) return 'Cette fiche n’est plus fusionnée comme prévu : rien à séparer.';
+  }
+  if (!p.groups.length && !p.separate?.length && (p.unlink ?? []).every(([[child], [parent]]) => !(g.childToParents.get(child) ?? []).includes(parent))) return 'Ces liens n’existent plus : rien à retirer.';
+  const issue = mergeIssue(p, g);
+  if (!issue) return '';
+  const before = p.after ? catalog.find((q): q is MergeProposal => q.key===p.after && q.kind==='merge') : undefined;
+  return before && state.researchDecisions?.[before.key] !== 'accepted' ? 'Valide d’abord « '+before.title+' ».' : issue;
+}
 function blocked(p: Proposal, g: Graph, state: Overrides): string {
   if (p.hold) return p.hold;
+  if (p.kind === 'merge') return blockedMerge(p, g, state);
   const person = g.persons.get(p.target);
   if (!person && p.target.startsWith('research-')) return 'Filiation à valider au préalable · '+p.name+'.';
   if (!person || person.displayName !== p.name) return 'La fiche a été renommée, supprimée ou fusionnée. Comparaison nécessaire.';
@@ -65,17 +87,46 @@ function blocked(p: Proposal, g: Graph, state: Overrides): string {
   return '';
 }
 
+function mergeView(p: MergeProposal, g: Graph) {
+  const living = (person?: PersonRecord) => isPresumedAlive(person);
+  const face = ([id, name]: [string, string]) => ({ id, name, facts: lifeLine(g.persons.get(id), living(g.persons.get(id))) });
+  const sections = new Map<string, { title: string; groups: { keep: ReturnType<typeof face>; drops: ReturnType<typeof face>[]; conflicts: { text: string; variant: boolean }[] }[] }>();
+  for (const group of p.groups) {
+    const keep = g.persons.get(group.keep[0]);
+    const others = group.drop.map(([id]) => g.persons.get(id)).filter((x): x is PersonRecord => !!x);
+    const hidden = living(keep) || others.some(o => living(o));
+    const conflicts = keep ? mergeRecords(keep, others).conflicts.map(c => {
+      if (c.kind==='variant') return { variant: true, text: `Orthographe : ${c.kept} (gardé) · ${c.other} (n° ${c.from})` };
+      if (c.kind==='fuller') return { variant: true, text: `${c.label} sur la copie n° ${c.from} : ${c.other} (forme plus complète, consignée dans les sources)` };
+      if (!c.field.endsWith('DateRaw')) return { variant: false, text: `${c.label} : ${c.kept} (gardé) · ${c.other} (n° ${c.from})` };
+      return { variant: false, text: hidden ? `${c.label} : dates précises différentes entre les exemplaires` : `${c.label} : ${frenchDate(c.kept)} (gardé) · ${frenchDate(c.other)} (n° ${c.from})` };
+    }) : [];
+    const parents = [keep, ...others].map(r => (r ? g.childToParents.get(r.id) ?? [] : [])).find(list => list.length) ?? [];
+    const title = parents.length ? 'Enfants de ' + parents.map(id => g.persons.get(id)?.displayName ?? id).join(' et ') : 'Conjoints et personnes sans parents renseignés';
+    const section = sections.get(title) ?? { title, groups: [] };
+    section.groups.push({ keep: face(group.keep), drops: group.drop.map(face), conflicts });
+    sections.set(title, section);
+  }
+  return {
+    sections: [...sections.values()],
+    unlinks: (p.unlink ?? []).map(([child, parent]) => ({ child: face(child), parent: face(parent) })),
+    separations: (p.separate ?? []).map(([absorbed, keeper]) => ({ absorbed: { id: absorbed[0], name: absorbed[1] }, keeper: face(keeper) })),
+    extra: p.groups.reduce((n, group) => n + group.drop.length, 0),
+  };
+}
+
 function preview(p:Proposal, g:Graph, state:Overrides) {
   const person = g.persons.get(p.target);
   const decision = state.researchDecisions?.[p.key];
   const reason = blocked(p,g,state);
   const status = decision || (reason ? 'blocked' : 'pending');
-  const current = p.kind==='sibling' ? p.parents.map(([,name])=>name).join(' et ') : p.kind==='date' ? display(p.from) : p.kind==='parent' ?
+  const current = p.kind==='merge' ? '' : p.kind==='sibling' ? p.parents.map(([,name])=>name).join(' et ') : p.kind==='date' ? display(p.from) : p.kind==='parent' ?
     (g.childToParents.get(p.target) ?? []).filter(id=>id!==relativeId(p)).map(id=>g.persons.get(id)?.displayName).join(', ') || 'Aucun parent renseigné' : '';
   const title = p.kind==='date' ? (p.field==='birthDateRaw'?'Naissance':'Décès')+' · '+display(p.to) :
     p.kind==='sibling' ? (p.sex==='F'?'Sœur':'Frère')+' · '+p.given+' '+p.surname+' · '+display(p.birth)+(p.death?' – '+display(p.death):'') :
     p.kind==='parent' ? (p.sex==='F'?'Mère':'Père')+' · '+(p.given+' '+p.surname).trim() : p.title;
-  return { ...p, current, title, status, reason, hasTarget:!!person, linkedId:(p.kind==='parent' || p.kind==='sibling') && g.persons.has(relativeId(p)) ? relativeId(p) : '' };
+  return { ...p, current, title, status, reason, hasTarget:!!person, linkedId:(p.kind==='parent' || p.kind==='sibling') && g.persons.has(relativeId(p)) ? relativeId(p) : '',
+    merge: p.kind==='merge' ? mergeView(p, g) : undefined };
 }
 const relativeId = (p: Extract<Proposal,{kind:'parent'|'sibling'}>) => (p.kind==='parent' && p.existing) || 'research-'+p.key;
 function familyCoverage(g: Graph) {
@@ -101,21 +152,60 @@ export async function researchQueue() {
 export type Queue = Awaited<ReturnType<typeof researchQueue>>;
 export type Decision = 'accept' | 'dismiss' | 'reopen';
 export class ReviewConflict extends Error {}
+function applyMerge(p: MergeProposal, g: Graph, state: Overrides) {
+  const recordOf = (id: string) => state.newPersons.find(n => n.id === id) ?? state.persons[id];
+  state.mergedPersons ??= {}; state.deletedPersonIds ??= [];
+  for (const { keep, drop } of p.groups) {
+    const kept = g.persons.get(keep[0]);
+    const others = drop.map(([id]) => g.persons.get(id));
+    if (!kept || others.some(other => !other)) throw new ReviewConflict('Une fiche a changé. Recharge la page et compare à nouveau.');
+    const { edit, conflicts: all } = mergeRecords(kept, others as PersonRecord[]);
+    const differing = all.filter(c => c.kind === 'conflict'), fuller = all.filter(c => c.kind === 'fuller');
+    const sources = [...(recordOf(keep[0])?.sources ?? []), ...drop.flatMap(([id]) => recordOf(id)?.sources ?? [])];
+    if (differing.length || fuller.length) {
+      const hidden = [kept, ...others as PersonRecord[]].some(person => isPresumedAlive(person));
+      sources.push({ id: crypto.randomUUID(), event: 'Fusion', confidence: 'unverified',
+        reference: `Fusion de ${drop.length>1 ? 'copies' : 'la copie'} n° ${drop.map(([id])=>id).join(', ')} avec la fiche n° ${keep[0]}.` +
+          (differing.length ? ' Valeurs différentes non retenues : ' + differing.map(c => `${c.label} ${hidden ? 'différent' : c.other} (n° ${c.from})`).join(' ; ') + '.' : '') +
+          (fuller.length ? ' Formes plus complètes du nom : ' + fuller.map(c => `${c.label} ${c.other} (n° ${c.from})`).join(' ; ') + '.' : '') });
+    }
+    if (sources.length) edit.sources = sources;
+    const custom = state.newPersons.find(n => n.id === keep[0]);
+    if (custom) Object.assign(custom, edit); else state.persons[keep[0]] = { ...state.persons[keep[0]], ...edit };
+    for (const [id] of drop) {
+      for (const [from, to] of Object.entries(state.mergedPersons)) if (bare(to) === id) state.mergedPersons[from] = keep[0];
+      state.mergedPersons[id] = keep[0];
+      if (!state.deletedPersonIds.includes(id)) state.deletedPersonIds.push(id);
+    }
+  }
+  for (const [[child], [parent]] of p.unlink ?? []) {
+    const links = (state.removedParentLinks ??= []);
+    if (!links.some(link => link.child === child && link.parent === parent)) links.push({ child, parent });
+  }
+  for (const [[id]] of p.separate ?? []) {
+    for (const from of Object.keys(state.mergedPersons)) if (bare(from) === id) delete state.mergedPersons[from];
+    state.deletedPersonIds = state.deletedPersonIds.filter(deleted => bare(deleted) !== id);
+  }
+}
+
 export async function decide(key:string, action:Decision, revision:number, actor:string) {
   const p = catalog.find(q=>q.key===key);
   if (!p || !['accept','dismiss','reopen'].includes(action)) throw new ReviewConflict('Proposition invalide.');
   const g = await getStore();
-  const ids = [p.target];
+  const ids = p.kind==='merge' && action==='accept' ?
+    [...new Set([...p.groups.flatMap(({keep,drop})=>[keep[0],...drop.map(([id])=>id)]), ...(p.unlink ?? []).flatMap(([[child],[parent]])=>[child,parent]), ...(p.separate ?? []).flatMap(([[id],[keeper]])=>[id,keeper])])] :
+    [p.target];
   if (action==='accept' && p.kind==='parent') ids.push(relativeId(p));
   if (action==='accept' && p.kind==='sibling') ids.push(relativeId(p),...p.parents.map(([id])=>id));
-  const label = action==='accept' ? 'Ajout validé' : action==='dismiss' ? 'Proposition écartée' : 'Proposition rouverte';
-  await changeOverrides(actor, label+' · '+p.name+' · '+key, ids, state=>{
+  const label = action==='accept' ? (p.kind==='merge' ? 'Fusion validée' : 'Ajout validé') : action==='dismiss' ? 'Proposition écartée' : 'Proposition rouverte';
+  await changeOverrides(actor, label+' · '+(p.kind==='merge' ? p.title : p.name)+' · '+key, ids, state=>{
     if ((state.revision ?? 0)!==revision) throw new ReviewConflict('L’arbre a changé. Recharge la page et compare à nouveau.');
     const row = preview(p,g,state);
     if (row.status !== (action==='reopen' ? 'dismissed' : 'pending')) throw new ReviewConflict('Proposition déjà traitée ou devenue incompatible.');
     state.researchDecisions ??= {};
     if (action==='reopen') { delete state.researchDecisions[key]; return; }
     if (action==='dismiss') { state.researchDecisions[key]='dismissed'; return; }
+    if (p.kind==='merge') { applyMerge(p, g, state); state.researchDecisions[key]='accepted'; return; }
     if (p.kind==='parent') {
       const parent = relativeId(p);
       if (!p.existing) state.newPersons.push({ id:parent, givenNames:p.given, surname:p.surname, sex:p.sex });
