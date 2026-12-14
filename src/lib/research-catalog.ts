@@ -3,6 +3,7 @@ import { metzResearch } from './research-metz';
 import { alsaceResearch } from './research-alsace';
 import { webResearch } from './research-web';
 import { web2Research } from './research-web2';
+import { web3Research } from './research-web3';
 import { copiesResearch } from './research-copies';
 import type { CopyGroup, CopySeparate, CopyUnlink } from './copies-merge';
 
@@ -67,6 +68,7 @@ export const catalog: Proposal[] = [
   ...alsaceResearch.map(p=>({...p, batch:'alsace'})),
   ...webResearch.map(p=>({...p, batch:'web'})),
   ...web2Research.map(p=>({...p, batch:'web2'})),
+  ...web3Research.map(p=>({...p, batch:'web3'})),
   { key:'ledos-father', ...joseph, kind:'parent', given:'Eugène Laurent', surname:'LEDOS', sex:'M',
     detail:ledos, caution:normandy, refs:[military,index,wedding] },
   { key:'ledos-mother', ...joseph, kind:'parent', given:'Octavie', surname:'PIQUOT', sex:'F',

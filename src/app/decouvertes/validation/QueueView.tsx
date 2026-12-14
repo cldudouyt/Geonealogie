@@ -14,12 +14,14 @@ const batches = [
   {id:'alsace', title:'Alsace et Worms'},
   {id:'web', title:'Recherche en ligne · arbres publics'},
   {id:'web2', title:'Recherche en ligne · décédés avant 2000'},
+  {id:'web3', title:'Recherche en ligne · documentation par personne'},
 ];
 const types = {sibling:'Fratrie',parent:'Filiation',date:'Date',archive:'Document',merge:'Fusion'};
 export default function QueueView(initial:Queue) {
   const [{items,revision,coverage},setQueue] = useState(initial);
   const [tab,setTab] = useState<keyof typeof tabs>('pending');
   const [kind,setKind] = useState('');
+  const [query,setQuery] = useState('');
   const [confirmation,setConfirmation] = useState('');
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
@@ -28,7 +30,8 @@ export default function QueueView(initial:Queue) {
   const priority = lot==='gros-mercader';
   const batch = lot==='rita' ? {id:lot, title:'Rita Marina et Pablo Mercader Marina'} : priority ? {id:lot, title:'Gros et Mercader'} : batches.find(b=>b.id===lot);
   const selection = lot==='rita' ? items.filter(p=>p.key==='rita') : priority ? ['copies-gros','copies-ramon'].flatMap(key=>items.filter(p=>p.key===key)) : batch ? items.filter(p=>p.batch===batch.id) : items;
-  const rows = selection.filter(p=>p.status===tab && (!kind || p.kind===kind));
+  const fold = (value:string) => value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  const rows = selection.filter(p=>p.status===tab && (!kind || p.kind===kind) && (!query.trim() || fold(p.name+' '+p.title).includes(fold(query.trim()))));
   async function submit(p:Queue['items'][number],action:Decision) {
     setError(''); setMessage('');
     setBusy(true);
@@ -73,6 +76,7 @@ export default function QueueView(initial:Queue) {
         {tabs[t]} ({selection.filter(p=>p.status===t).length})</button>)}
     </nav>
     <div className="ds-fields">
+      <input type="search" aria-label="Rechercher une personne" placeholder="Rechercher une personne" value={query} onChange={e=>{setQuery(e.target.value);setConfirmation('')}}/>
       <select aria-label="Type de proposition" value={kind} disabled={busy} onChange={e=>{setKind(e.target.value);setConfirmation('')}}>
         <option value="">Tous les types</option><option value="parent">Filiations</option><option value="sibling">Frères et sœurs</option><option value="date">Dates</option><option value="archive">Documents et images</option><option value="merge">Copies de fiches</option>
       </select>
