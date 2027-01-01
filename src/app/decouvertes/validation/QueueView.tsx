@@ -9,6 +9,7 @@ import ArchiveVisual from '@/components/ArchiveVisual';
 const tabs = {pending:'À valider',blocked:'En attente',accepted:'Validées',dismissed:'Écartées'};
 const searchable = (s:string) => s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const batches = [
+  {id:'patrimoine', title:'Photos, biographies et actes'},
   {id:'branches', title:'Actes et références de décès'},
   {id:'eure', title:'Familles de l’Eure'},
   {id:'registres', title:'De Remiremont à Strasbourg'},
@@ -39,7 +40,9 @@ export default function QueueView(initial:Queue) {
   const selection = lot==='erreurs' ? checks.flatMap(key=>items.filter(p=>p.key===key)) : lot==='rita' ? items.filter(p=>p.key==='rita') : priority ? ['copies-gros','copies-ramon'].flatMap(key=>items.filter(p=>p.key===key)) : batch ? items.filter(p=>p.batch===batch.id) : items;
   const terms=searchable(query).split(' ').filter(Boolean);
   const matches=selection.filter(p=>{
-    if (kind==='insee') {
+    if (kind==='photo') {
+      if (p.kind!=='archive' || !p.image) return false;
+    } else if (kind==='insee') {
       if (p.kind!=='archive' || !p.indexEntry) return false;
     } else if (kind==='civil' ? p.kind!=='archive' || !p.civilEvent : kind && p.kind!==kind) return false;
     if (!terms.length) return true;
@@ -87,6 +90,11 @@ export default function QueueView(initial:Queue) {
     <h1>{batch?.title ?? 'Propositions'}</h1>
     {batch ? <Link className="review-back" href="/decouvertes/validation">Toutes les propositions →</Link> :
       <p>Compare les sources avant d’ajouter une personne, une date, un lieu ou un document à l’arbre.</p>}
+    {!batch && <Link className="register-promo" href="/decouvertes/validation?lot=patrimoine">
+      <span><small>Archives familiales</small><strong>Photos, biographies et actes</strong>
+        <span>{items.filter(p=>p.batch==='patrimoine' && p.status==='pending').length} à valider · {items.filter(p=>p.batch==='patrimoine' && p.status==='blocked').length} en attente</span></span><span aria-hidden="true">→</span>
+    </Link>}
+    {lot==='patrimoine' && <p>Les photos validées rejoignent la fiche et l’album. Chaque acte ouvre le registre à la bonne page. Les changements de date se valident séparément. Consulte « En attente » pour les identités à vérifier.</p>}
     {!batch && <Link className="register-promo" href="/decouvertes/validation?lot=branches">
       <span><small>Toutes les branches</small><strong>Actes et références de décès</strong>
         Registres et fichier Insee · {items.filter(p=>p.batch==='branches' && p.status==='pending').length} à valider</span>
@@ -149,7 +157,7 @@ export default function QueueView(initial:Queue) {
         <input type="search" aria-label="Rechercher dans les propositions" placeholder="Nom, lieu ou cote d’archives" value={query} disabled={busy}
           onChange={e=>{setQuery(e.target.value);setConfirmation('');setBlockFilter('all')}}/>
         <select aria-label="Type de proposition" value={kind} disabled={busy} onChange={e=>{setKind(e.target.value);setBlockFilter('all');setConfirmation('')}}>
-          <option value="">Tous les types</option><option value="parent">Filiations</option><option value="sibling">Frères et sœurs</option><option value="date">Dates</option><option value="place">Lieux de naissance</option><option value="civil">Actes d’état civil</option><option value="insee">Références Insee</option><option value="archive">Documents et images</option><option value="merge">Copies de fiches</option>
+          <option value="">Tous les types</option><option value="parent">Filiations</option><option value="sibling">Frères et sœurs</option><option value="date">Dates</option><option value="place">Lieux de naissance</option><option value="civil">Actes d’état civil</option><option value="insee">Références Insee</option><option value="photo">Photographies</option><option value="archive">Documents et images</option><option value="merge">Copies de fiches</option>
         </select>
       </div>
       <nav aria-label="État des propositions">
@@ -250,7 +258,7 @@ function ActDirectory({people,items}:Pick<Queue,'people'|'items'>) {
   const terms=searchable(query).split(' ').filter(Boolean);
   const rows=people.filter(p=>{
     const docs=documents.get(p.id) ?? [];
-    const has=(event:string)=>docs.some(d=>d.kind==='archive' && d.civilEvent===event);
+    const has=(event:string)=>docs.some(d=>d.status!=='blocked' && d.kind==='archive' && d.civilEvent===event);
     if(scope==='birth' && has('Naissance')) return false;
     if(scope==='death' && (!p.death || has('Décès'))) return false;
     if(scope==='any' && !docs.length) return false;
