@@ -78,8 +78,8 @@ export interface Overrides {
 
 
 const empty = (): Overrides => ({ persons: {}, newPersons: [], deletedPersonIds: [], mergedPersons: {}, ignoredDoublons: [], revision: 0, history: [] });
-export async function loadOverrides(): Promise<Overrides> {
-  const state = await readState('overrides', empty());
+export async function loadOverrides(view: 'current-tree' | 'full' = 'full'): Promise<Overrides> {
+  const state = await readState('overrides', empty(), view);
   // One reviewed release on the family's production tree. No writes in previews,
   // on anonymous requests, or on behalf of readers and contributors.
   if (!state.reviewedJanuary2027 && process.env.VERCEL_ENV === 'production' &&
@@ -88,7 +88,7 @@ export async function loadOverrides(): Promise<Overrides> {
     if ((await getSession())?.role==='admin') {
       const { integrateReviewed } = await import('./reviewed-january');
       await integrateReviewed(state);
-      return readState('overrides', empty());
+      return readState('overrides', empty(), view);
     }
   }
   return state;

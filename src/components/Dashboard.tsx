@@ -1,3 +1,4 @@
+import QuotaTree from './QuotaTree';
 import { getAllPersons, getStore } from '@/lib/gedcom-store';
 import { listAllDocuments, isImageMime } from '@/lib/documents-store';
 import AlbumCover from './AlbumCover';
@@ -104,7 +105,10 @@ const SEX_INK: Record<string, string> = {
 };
 
 export default async function Dashboard() {
-  const [people, documents] = await Promise.all([getAllPersons(), listAllDocuments().catch(() => [])]);
+  const result = await Promise.all([getAllPersons(), listAllDocuments().catch(() => [])])
+    .then(([people, documents]) => ({ people, documents }), (error: unknown) => ({ error }));
+  if ('error' in result) return <QuotaTree error={result.error} />;
+  const { people, documents } = result;
   const stats = await getStats(people);
   const surnameGroups = buildSurnameGroups(people);
   const names = new Map(people.map(p => [p.id, p.displayName]));

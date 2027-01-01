@@ -93,7 +93,7 @@ export default function QueueView(initial:Queue) {
     <h1>{batch?.title ?? 'Propositions'}</h1>
     {integration && !lot && <div className="register-promo">
       <span><small>Intégration du 1er janvier 2027</small>
-        <strong>{integration.count} propositions intégrées · {integration.pairs} doublons regroupés · {integration.occupations} métiers ajoutés</strong>
+        <strong>{integration.count} propositions intégrées · {integration.pairs} doublons regroupés · {integration.occupations} métiers renseignés</strong>
         <span>Les actes, les relevés et les rapprochements probables restent distingués sur chaque fiche.</span>
       </span>
       <Link href="/history">Historique et annulation</Link>
