@@ -641,7 +641,7 @@ export default async function PersonPage({ params }: PersonPageProps) {
             <h3>{act.title}</h3>
             <p>{act.locator}</p>
             <a href={act.refs[0][1]} target="_blank" rel="noreferrer">Ouvrir l’acte original ↗</a>
-            <Link href={'/decouvertes/validation?lot=eure#proposition-'+act.key}>Examiner la proposition</Link>
+            <Link href={'/decouvertes/validation?lot='+act.batch+'#proposition-'+act.key}>Examiner la proposition</Link>
             <details className="mt-3"><summary>Références et points à vérifier</summary>
               <p>{act.caution}</p>
               {act.refs.map(([label,url])=><p key={url}><a href={url} target="_blank" rel="noreferrer">{label} ↗</a></p>)}
