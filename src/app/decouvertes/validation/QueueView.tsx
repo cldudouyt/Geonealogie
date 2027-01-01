@@ -9,6 +9,7 @@ import ArchiveVisual from '@/components/ArchiveVisual';
 const tabs = {pending:'À valider',blocked:'En attente',accepted:'Validées',dismissed:'Écartées'};
 const searchable = (s:string) => s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const batches = [
+  {id:'eure', title:'Familles de l’Eure'},
   {id:'registres', title:'De Remiremont à Strasbourg'},
   {id:'copies', title:'Copies de fiches · fusions à valider'},
   {id:'fratries', title:'Parents et fratries'},
@@ -17,7 +18,7 @@ const batches = [
   {id:'web', title:'Recherche en ligne · arbres publics'},
   {id:'web2', title:'Recherche en ligne · décédés avant 2000'},
 ];
-const types = {sibling:'Fratrie',parent:'Filiation',date:'Date',archive:'Document',merge:'Fusion'};
+const types = {place:'Lieu',sibling:'Fratrie',parent:'Filiation',date:'Date',archive:'Document',merge:'Fusion'};
 export default function QueueView(initial:Queue) {
   const [{items,revision,coverage},setQueue] = useState(initial);
   const params=useSearchParams();
@@ -82,7 +83,16 @@ export default function QueueView(initial:Queue) {
     <p className="folio-kicker">Recherche familiale</p>
     <h1>{batch?.title ?? 'Propositions'}</h1>
     {batch ? <Link className="review-back" href="/decouvertes/validation">Toutes les propositions →</Link> :
-      <p>Compare les sources avant d’ajouter une personne, une date ou un document à l’arbre.</p>}
+      <p>Compare les sources avant d’ajouter une personne, une date, un lieu ou un document à l’arbre.</p>}
+    {!batch && <Link className="register-promo" href="/decouvertes/validation?lot=eure">
+      <span><small>Archives départementales · Actes numérisés</small><strong>Familles de l’Eure</strong>
+        Houdet, Gaillard, Rouland et Lédos · {items.filter(p=>p.batch==='eure' && p.status==='pending').length} à valider</span>
+      <span aria-hidden="true">→</span></Link>}
+    {lot==='eure' && <details className="register-notes">
+      <summary>Comment vérifier les actes et remonter la branche ?</summary>
+      <p>Les liens AD 27 ouvrent les pages des registres de l’Eure. Pour un acte sur deux vues, ouvre aussi la suite. Les dates, lieux et liens de parenté se valident séparément.</p>
+      <p>Commence par les parents de Rose Gaillard pour accéder aux générations précédentes. Dans « En attente », le bouton « Voir la filiation à valider » te ramène au lien nécessaire.</p>
+    </details>}
     {!batch && <Link className="register-promo" href="/decouvertes/validation?lot=registres">
       <span><small>Dossier de recherche · Vosges et Bas-Rhin</small><strong>De Remiremont à Strasbourg</strong>
         Kinsbourg, Weill et Haguenauer · {items.filter(p=>p.batch==='registres' && p.status==='pending').length} à valider</span>
@@ -96,6 +106,11 @@ export default function QueueView(initial:Queue) {
         <a target="_blank" rel="noreferrer" href="https://www.archinoe.net/console/filemanager/stream.php?path=/mnt/lustre/ad21/ir/archives_d_origine_privee/achats_dons_legs_ou_depots_d_archives_d_origine_privee_serie_f_close_et_serie_j_/frad021_000000011_liste_6j62.pdf">AD 21 · liste 6 J 62 (PDF) ↗</a>
         <a target="_blank" rel="noreferrer" href="https://archives.cotedor.fr/v2/ad21/visualiseur/ir_ead_visu_lien.html?ir=23442&amp;id=853078559">AD 21 · extrait 6 J 63 ↗</a>
       </div>
+    </details>}
+    {!batch && <details className="register-notes">
+      <summary>Piste ouverte · Germaine Luciani en Côte-d’Or</summary>
+      <p>Son nom n’a pas été retrouvé parmi les 27 naissances de la table de Meursault en 1911. Ce seul constat ne suffit pas pour modifier sa fiche.</p>
+      <div className="ds-links"><a target="_blank" rel="noreferrer" href="https://archives.cotedor.fr/v2/ad21/visualiseur/ir_ead_visu_lien.html?ir=26564&amp;id=845520092">AD 21 · Meursault · 2 E 411/031, vue 42 ↗</a></div>
     </details>}
     {!batch && <details className="register-notes"><summary>Parcourir les dossiers de recherche</summary>
       <div className="dossier-menu">{batches.map(b=><Link key={b.id} href={'/decouvertes/validation?lot='+b.id}>{b.title}<span>{items.filter(p=>p.batch===b.id).length} →</span></Link>)}</div>
@@ -122,7 +137,7 @@ export default function QueueView(initial:Queue) {
         <input type="search" aria-label="Rechercher dans les propositions" placeholder="Nom, lieu ou cote d’archives" value={query} disabled={busy}
           onChange={e=>{setQuery(e.target.value);setConfirmation('');setBlockFilter('all')}}/>
         <select aria-label="Type de proposition" value={kind} disabled={busy} onChange={e=>{setKind(e.target.value);setBlockFilter('all');setConfirmation('')}}>
-          <option value="">Tous les types</option><option value="parent">Filiations</option><option value="sibling">Frères et sœurs</option><option value="date">Dates</option><option value="archive">Documents et images</option><option value="merge">Copies de fiches</option>
+          <option value="">Tous les types</option><option value="parent">Filiations</option><option value="sibling">Frères et sœurs</option><option value="date">Dates</option><option value="place">Lieux de naissance</option><option value="archive">Documents et images</option><option value="merge">Copies de fiches</option>
         </select>
       </div>
       <nav aria-label="État des propositions">
@@ -165,7 +180,7 @@ export default function QueueView(initial:Queue) {
         {(tab==='pending'||p.canDocument) && <><br/>Créer une fiche et la relier à ces deux parents. Les sources seront ajoutées aux quatre fiches.</>}</p>}
       {(tab==='pending'||p.canDocument) && p.kind!=='sibling' && p.kind!=='merge' && <p className="review-change">{p.kind==='parent' ?
         <>Parents actuels · {p.current}<br/>{p.existing?'Relier la fiche existante':'Créer et relier une fiche avec cette identité'}. Aucune union ajoutée.</> :
-        p.kind==='date' ? 'Date avant modification · '+p.current : p.image ? 'Afficher cette image depuis Wikimedia sur la fiche et dans l’album.' : 'Ajouter le lien au document sur la fiche.'}</p>}
+        p.kind==='place' ? 'Lieu de naissance actuel · '+p.current : p.kind==='date' ? 'Date avant modification · '+p.current : p.image ? 'Afficher cette image depuis Wikimedia sur la fiche et dans l’album.' : 'Ajouter le lien au document sur la fiche.'}</p>}
       {p.locator && <p className="review-locator"><strong>Repère documentaire</strong>{p.locator}</p>}
       <p>{p.detail}</p><p className="ds-warning">{p.caution}</p>
       <div className="ds-links">{p.refs.map(([label,href])=><a target="_blank" rel="noreferrer" key={href} href={href}>{label} ↗</a>)}</div>

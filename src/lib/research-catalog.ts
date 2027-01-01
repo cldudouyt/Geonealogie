@@ -1,3 +1,4 @@
+import { eure } from './research-eure';
 import { registers } from './research-registers';
 import { fratriesResearch } from './research-fratries';
 import { metzResearch } from './research-metz';
@@ -16,11 +17,12 @@ type Sibling = {
   birth: string; death?: string;
 };
 type DateChange = { kind: 'date'; field: 'birthDateRaw' | 'deathDateRaw'; from: string; to: string };
+type PlaceChange = { kind: 'place'; from: string; fromFull: string; to: string; toFull: string };
 type Archive = { kind: 'archive'; title: string; image?: string; license?: string };
 type Merge = { kind: 'merge'; title: string; groups: CopyGroup[]; unlink?: CopyUnlink[]; separate?: CopySeparate[]; after?: string };
 export type Proposal = {
   key: string; batch?: string; target: string; name: string; hold?: string; locator?: string; detail: string; caution: string; refs: Ref[];
-} & (Parent | Sibling | DateChange | Archive | Merge);
+} & (Parent | Sibling | DateChange | PlaceChange | Archive | Merge);
 
 const geneanet = (label: string, query: string): Ref => [label, 'https://gw.geneanet.org/' + query];
 const isaac = geneanet('arielc1 · Isaac Aron', 'arielc1?lang=fr&n=aron&oc=4&p=isaac');
@@ -44,12 +46,6 @@ const shop = 'La_Gentilhommi%C3%A8re_Paris_Dudouyt_1933.png';
 const buffet = 'Buffet_designed_by_Dudouyt_1937.png';
 const grave = 'Ramon_mercader_grave.jpeg';
 
-const joseph = { target:'135', name:'Joseph Honoré LEDOS' };
-const military: Ref = ['Archives départementales de l’Eure · Bernay, classe 1879, 40 R 15, vue 17','https://es.geneanet.org/registros/view/458509/17?individu_filter=9475203'];
-const index: Ref = ['Geneanet · Index archives27, Joseph Honoré Lédos, 7 novembre 1859','https://es.geneanet.org/fonds/individus/?go=1&nom=LEDOS&place__0__=Launay&size=50'];
-const wedding: Ref = ['Relevé de mariage de Calleville · colgnecac27m nº 1209086','https://es.geneanet.org/cercles/view/colgnecac27m/1209086'];
-const ledos = 'L’index militaire donne le nom et le 7 novembre 1859 comme dans la fiche. Il cite Eugène Laurent Lédos et Octavie Piquot. Le relevé du mariage Lédos–Rouland à Calleville associe le même couple de parents.';
-const normandy = 'L’index indique Launay, la fiche Serquigny. Vérifier l’acte de naissance et la graphie Piquot ou Picot. Le lieu restera inchangé.';
 const siblings = 'Caridad_Mercader_y_sus_hermanos%2C_hacia_1895_-_%27Ram%C3%B3n_Mercader%2C_mi_hermano%27_%28Luis_Mercader_y_Germ%C3%A1n_S%C3%A1nchez%29.jpg';
 const puigventos: Ref = ['Eduard Puigventós i López · Ramón Mercader, el hombre del piolet, extrait','https://es.everand.com/book/845288626/Ramon-Mercader-el-hombre-del-piolet-Biografia-del-asesino-de-Trotsky'];
 const museum: Ref = ['Bibliothèque des Arts décoratifs · DUDO 1–30','https://collections.madparis.fr/en/document/collections/652fac4d367c571c410a745f'];
@@ -62,6 +58,7 @@ const copies: Proposal[] = copiesResearch.map(({ groups, unlink, separate, after
 });
 
 export const catalog: Proposal[] = [
+  ...eure.map(p=>({...p, batch:'eure'})),
   ...registers.map(p=>({...p, batch:'registres'})),
   ...copies,
   { key:'jeanne-1977', target:'59', name:'Jeanne Rosine HAGUENAUER', kind:'date', field:'deathDateRaw',
@@ -75,16 +72,6 @@ export const catalog: Proposal[] = [
   ...alsaceResearch.map(p=>({...p, batch:'alsace'})),
   ...webResearch.map(p=>({...p, batch:'web'})),
   ...web2Research.map(p=>({...p, batch:'web2'})),
-  { key:'ledos-father', ...joseph, kind:'parent', given:'Eugène Laurent', surname:'LEDOS', sex:'M',
-    detail:ledos, caution:normandy, refs:[military,index,wedding] },
-  { key:'ledos-mother', ...joseph, kind:'parent', given:'Octavie', surname:'PIQUOT', sex:'F',
-    detail:ledos, caution:normandy, refs:[military,index,wedding] },
-  { key:'ledos-register', ...joseph, kind:'archive', title:'Registre matricule de Bernay, classe 1879',
-    detail:'Archives de l’Eure, cote 40 R 15, vue 17. L’index identifie Joseph Honoré Lédos, journalier, né le 7 novembre 1859. La lecture de l’original reste à faire.',
-    caution:normandy, refs:[military,index] },
-  { key:'rouland-marriage', target:'134', name:'Eugénie Emilie ROULAND', kind:'archive', title:'Mariage Lédos et Rouland à Calleville',
-    detail:'Le relevé associe Joseph Eugène Honoré Lédos et Eugénie Emélie Rouland. Une autre transcription donne Roulland.',
-    caution:'Index généalogique. L’acte original reste à vérifier. Le détail du relevé peut nécessiter un abonnement.', refs:[wedding,index] },
   { key:'caridad-siblings', ...caridad, kind:'archive', title:'Caridad del Río avec sa fratrie, vers 1895', image:upload+'8/8d/'+siblings,
     detail:'Photographie anonyme publiée par Luis Mercader et Germán Sánchez dans Ramón Mercader, mi hermano (1990), p. 35.',
     caution:'Datation approximative. Wikimedia Commons indique le domaine public. Les enfants ne sont pas identifiés individuellement.',refs:[['Auteur inconnu · Wikimedia Commons',commons+siblings]] },
