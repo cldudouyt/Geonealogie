@@ -56,6 +56,28 @@ function blocked(p: Proposal, g: Graph, state: Overrides): string {
   if (p.target==='research-desire-rouland' && person?.displayName==='Désiré Ovide ROULAND')
     return 'Cette fiche porte encore le prénom Désiré. Compare l’acte n° 15 de Calleville et le mariage à Brionne avant de rectifier le prénom en Arsène sur la fiche.';
   if (!person || person.displayName !== p.name) return 'La fiche a été renommée, supprimée ou fusionnée. Comparaison nécessaire.';
+  if (p.batch==='familles' && !(p.kind==='archive' && p.indexEntry)) {
+    const births:Record<string,string[]> = {
+      '150':['1900','1 MAY 1899'],'151':[''],'7149':['1875','2 SEP 1875'],
+      '7161':['1876','27 NOV 1876'],'7199':['1887','17 MAY 1887'],
+      '99':['7 JUN 1880'],'186':['21 SEP 1877'],'330':['1810'],'444':['1857'],'525':['16 FEB 1854'],
+      '574':['26 DEC 1822'],'789':['15 APR 1887'],'884':['1864','24 OCT 1864'],
+      '605':['20 JUN 1897'],'602':['19 JUL 1867'],'872':['9 SEP 1907'],
+    };
+    const deaths:Record<string,string[]> = {
+      '150':['','6 APR 1986'],'7161':['1877','6 APR 1877'],'7199':['1888','13 OCT 1888'],
+      '605':['1 APR 1942'],'602':['5 AUG 1943'],'872':['27 SEP 1943'],
+    };
+    if (!births[p.target]?.includes(person.birthDateRaw || '') ||
+        (deaths[p.target] && !deaths[p.target].includes(person.deathDateRaw || '')))
+      return 'Les dates ont changé. Vérifie la correspondance avec le document.';
+    const parents = g.childToParents.get(p.target) ?? [];
+    if ((['7149','7161','7199'].includes(p.target) && !['126','127'].every(id=>parents.includes(id))) ||
+        (p.target==='150' && !['134','135'].every(id=>parents.includes(id))) ||
+        (['150','151'].includes(p.target) && !g.spouseRelations.get('150')?.some(r=>r.spouseId==='151')) ||
+        (p.target==='884' && !['556','522'].every(id=>parents.includes(id))))
+      return 'La famille a changé. Vérifie les liens avant d’ajouter cette source.';
+  }
   if (p.batch==='patrimoine') {
     const born:Record<string,string[]> = {
       '69':['7 FEB 1913'],'120':['25 AUG 1924'],'121':['2 APR 1925'],'124':['13 FEB 1897'],
@@ -279,9 +301,22 @@ export async function researchQueue() {
   const active = repairs.filter(p=>state.researchDecisions?.[p.key] || Object.entries(state.mergedPersons ?? {})
     .some(([id,to])=>bare(id)===p.separate![0][0][0] && bare(to)===p.target));
   const items = [...active,...parentRepairs(state),...catalog,...indexProposals(g)].map(p=>preview(p,g,state));
+  // Point de départ pour les fiches sans résultat. Les liens ne constituent pas une preuve.
+  const nextRelative = (id:string) => {
+    const groups:[string,string[]][] = [
+      ['Mariage', (g.spouseRelations.get(id) ?? []).map(r=>r.spouseId)],
+      ['Naissance d’un enfant',g.parentToChildren.get(id) ?? []],
+      ['Actes d’un parent',g.childToParents.get(id) ?? []],
+    ];
+    for (const [label,ids] of groups) {
+      const relatives=ids.filter(k=>k!==id).map(k=>g.persons.get(k)).filter((p):p is PersonRecord=>!!p);
+      const person=relatives.find(p=>p.birthDateRaw || p.birthPlace || p.deathDateRaw) ?? relatives[0];
+      if (person) return {label,id:person.id,name:person.displayName};
+    }
+  };
   const people = Array.from(g.persons.values(),p=>({
     id:p.id, name:p.displayName, birth:p.birthDateRaw?display(p.birthDateRaw):'', death:p.deathDateRaw?display(p.deathDateRaw):'',
-    born:p.birthPlace, died:p.deathPlace,
+    born:p.birthPlace, died:p.deathPlace, relative:nextRelative(p.id),
   }));
   return { coverage:familyCoverage(g), revision:state.revision ?? 0, items, people };
 }
