@@ -1,3 +1,4 @@
+import { surnameReport } from './research-surnames';
 import { parentRepairs, parentIssue, applyParentEvidence } from './parent-repairs';
 import { repairs, mergeSnapshots, restoreFields } from './ancestry-repairs';
 import { getStore, clearStore, isPresumedAlive, type PersonRecord } from './gedcom-store';
@@ -56,6 +57,40 @@ function blocked(p: Proposal, g: Graph, state: Overrides): string {
   if (p.target==='research-desire-rouland' && person?.displayName==='Désiré Ovide ROULAND')
     return 'Cette fiche porte encore le prénom Désiré. Compare l’acte n° 15 de Calleville et le mariage à Brionne avant de rectifier le prénom en Arsène sur la fiche.';
   if (!person || person.displayName !== p.name) return 'La fiche a été renommée, supprimée ou fusionnée. Comparaison nécessaire.';
+  if (p.batch==='noms') {
+    const births:Record<string,string[]> = {
+      '79':['9 FEB 1825'],'80':['6 APR 1832'],
+      '90':['1878','28 SEP 1870'],'91':[''],'92':['1899','3 DEC 1898'],'93':['','29 JUL 1901'],'94':['','20 SEP 1905'],
+      '60':['16 APR 1909'],'61':['23 AUG 1911'],'677':['15 MAR 1913'],'66':['28 MAR 1892'],
+      '473':[''],'744':['21 FEB 1908'],'774':['23 NOV 1904'],'755':['24 OCT 1894'],'546':['31 OCT 1855'],'131':['16 DEC 1926'],
+    };
+    const deaths:Record<string,string[]> = {
+      '92':['','18 MAY 1978'],'93':['','24 FEB 1977'],'94':['','19 MAY 1976'],'744':['','6 DEC 1985'],
+      '473':['1944'],'755':['17 JUL 1988'],'546':['25 FEB 1884'],
+    };
+    if (!births[p.target]?.includes(person.birthDateRaw || '') ||
+        (deaths[p.target] && !deaths[p.target].includes(person.deathDateRaw || '')))
+      return 'Les dates de référence ont changé. Compare à nouveau la fiche et le document.';
+    const has=(child:string,a:string,b:string)=>{
+      const parents=g.childToParents.get(child) ?? [];
+      return parents.length===2 && parents.includes(a) && parents.includes(b);
+    };
+    const couple=(a:string,b:string)=>g.spouseRelations.get(a)?.some(r=>r.spouseId===b);
+    if ((['79','80'].includes(p.target) &&
+          (!couple('79','80') || !has('79','86','87') || !has('80','81','82') ||
+          g.persons.get('79')?.displayName!=='Gabriel FROMAGE' || g.persons.get('80')?.displayName!=='Prudence Rose Emilie BONNEGENT' ||
+          g.persons.get('79')?.birthDateRaw!=='9 FEB 1825' || g.persons.get('80')?.birthDateRaw!=='6 APR 1832')) ||
+        (['90','91','92','93','94'].includes(p.target) &&
+          (!couple('90','91') || !['92','93','94'].every(id=>has(id,'90','91')))) ||
+        (p.target==='90' && !has('90','79','80')) ||
+        (['60','61','677'].includes(p.target) && !has(p.target,'58','59')) ||
+        (['66','473'].includes(p.target) && !couple('66','473')) ||
+        (p.target==='744' && !couple('744','746')) ||
+        (['755','774'].includes(p.target) && !has(p.target,'525','577')) ||
+        (p.target==='546' && !has('546','190','191')) ||
+        (p.target==='131' && !has('131','122','123')))
+      return 'Les liens familiaux ont changé. Vérifie la correspondance avant de continuer.';
+  }
   if (p.batch==='familles' && !(p.kind==='archive' && p.indexEntry)) {
     const births:Record<string,string[]> = {
       '150':['1900','1 MAY 1899'],'151':[''],'7149':['1875','2 SEP 1875'],
@@ -162,6 +197,15 @@ function blocked(p: Proposal, g: Graph, state: Overrides): string {
         !g.childToParents.get('492')?.includes('488'))) return 'Vérifie la famille de Philippe François Pimor.';
     if (p.key==='henriette-1820' && !['488','489'].every(pid=>g.childToParents.get('492')?.includes(pid))) return 'Les parents d’Henriette ont changé.';
     if (p.key==='jeanne-1977' && (person.burialDateRaw!=='14 APR 1977' || person.birthDateRaw!=='8 FEB 1884')) return 'Les dates de référence ont changé. Vérifie la fiche.';
+    if (p.field==='marriageDateRaw') {
+      const f=g.families.get(p.familyId);
+      const rel=g.spouseRelations.get(p.target)?.find(r=>r.spouseId===p.spouse);
+      if (!f?.hasMarriage || f.marriages || rel?.alternatives || rel?.familyId!==p.familyId ||
+          f.husbandId!==p.target || f.wifeId!==p.spouse || f.marriagePlace!==p.place ||
+          f.marriageDateRaw!==p.from || rel.marriageDateRaw!==p.from || !parseStrictFullDate(p.to))
+        return 'L’union ou sa date a changé. Comparer les époux, le lieu et la date.';
+      return '';
+    }
     const current = person[p.field] || '';
     if (current === p.to) return 'Date déjà présente.';
     if (current !== p.from) return 'La date de la fiche a changé.';
@@ -270,7 +314,7 @@ function preview(p:Proposal, g:Graph, state:Overrides) {
   const status = decision || (reason ? 'blocked' : 'pending');
   const current = p.kind==='place' ? p.from || 'Non renseigné' : p.kind==='merge' ? '' : p.kind==='sibling' ? p.parents.map(([,name])=>name).join(' et ') : p.kind==='date' ? display(p.from) : p.kind==='parent' ?
     (g.childToParents.get(p.target) ?? []).filter(id=>id!==relativeId(p)).map(id=>g.persons.get(id)?.displayName).join(', ') || 'Aucun parent renseigné' : '';
-  const title = p.kind==='place' ? 'Lieu de naissance · '+p.to : p.kind==='date' ? (p.field==='birthDateRaw'?'Naissance':'Décès')+' · '+display(p.to) :
+  const title = p.kind==='place' ? 'Lieu de naissance · '+p.to : p.kind==='date' ? (p.field==='birthDateRaw'?'Naissance':p.field==='marriageDateRaw'?'Mariage':'Décès')+' · '+display(p.to) :
     p.kind==='sibling' ? (p.sex==='F'?'Sœur':'Frère')+' · '+p.given+' '+p.surname+' · '+display(p.birth)+(p.death?' – '+display(p.death):'') :
     p.kind==='parent' ? (p.sex==='F'?'Mère':'Père')+' · '+(p.given+' '+p.surname).trim() : p.title;
   return { ...p, current, title, status, reason, canDocument, hasTarget:!!person, linkedId:(p.kind==='parent' || p.kind==='sibling') && g.persons.has(relativeId(p)) ? relativeId(p) : '',
@@ -318,7 +362,7 @@ export async function researchQueue() {
     id:p.id, name:p.displayName, birth:p.birthDateRaw?display(p.birthDateRaw):'', death:p.deathDateRaw?display(p.deathDateRaw):'',
     born:p.birthPlace, died:p.deathPlace, relative:nextRelative(p.id),
   }));
-  return { coverage:familyCoverage(g), revision:state.revision ?? 0, items, people };
+  return { surnames:surnameReport(g.persons.values()), coverage:familyCoverage(g), revision:state.revision ?? 0, items, people };
 }
 export type Queue = Awaited<ReturnType<typeof researchQueue>>;
 export type Decision = 'accept' | 'dismiss' | 'reopen';
@@ -377,6 +421,7 @@ export async function decide(key:string, action:Decision, revision:number, actor
   const ids = p.kind==='merge' && action==='accept' ?
     [...new Set([...(key==='parents-charlotte'?['794']:[]),...p.groups.flatMap(({keep,drop})=>[keep[0],...drop.map(([id])=>id)]), ...(p.unlink ?? []).flatMap(([[child],[parent]])=>[child,parent]), ...(p.separate ?? []).flatMap(([[id],[keeper]])=>[id,keeper])])] :
     [p.target];
+  if (action==='accept' && p.kind==='date' && p.field==='marriageDateRaw') ids.push(p.spouse);
   if (action==='accept' && p.kind==='parent') ids.push(relativeId(p));
   if (action==='accept' && p.kind==='sibling') ids.push(relativeId(p),...p.parents.map(([id])=>id));
   const label = action==='accept' ? (p.kind==='merge' ? (repairs.some(r=>r.key===key) || key==='parents-charlotte' ? 'Séparation validée' : 'Fusion validée') : 'Ajout validé') : action==='dismiss' ? 'Proposition écartée' : 'Proposition rouverte';
@@ -405,16 +450,20 @@ export async function decide(key:string, action:Decision, revision:number, actor
         birthDateRaw:p.birth, ...(p.death ? {deathDateRaw:p.death} : {}) });
       for (const [parent] of p.parents) (state.parentLinks ??= []).push({child,parent});
     }
+    if (p.kind==='date' && p.field==='marriageDateRaw') {
+      (state.marriageCorrections ??= []).push({familyId:p.familyId,husband:p.target,wife:p.spouse,
+        place:p.place,from:p.from,to:p.to});
+    }
     for (const id of ids) {
       const record = state.newPersons.find(n=>n.id===id) ?? (state.persons[id] ??= {});
-      if (p.kind==='date') record[p.field]=p.to;
+      if (p.kind==='date' && p.field!=='marriageDateRaw') record[p.field]=p.to;
       if (p.kind==='place') {
         record.birthPlace=p.to;
         record.birthPlaceFull=p.toFull;
         record.birthLat=null;
         record.birthLon=null;
       }
-      const event = p.kind==='place' ? 'Naissance' : p.kind==='date' ? (p.field==='birthDateRaw'?'Naissance':'Décès') :
+      const event = p.kind==='place' ? 'Naissance' : p.kind==='date' ? (p.field==='birthDateRaw'?'Naissance':p.field==='marriageDateRaw'?'Mariage':'Décès') :
         (p.kind==='parent' || p.kind==='sibling') ? 'Filiation' : p.image ? 'Photographie' : 'Document';
       if (documented) (record.sources ??= []).push({
         id:crypto.randomUUID(),event,confidence:'unverified',

@@ -9,6 +9,7 @@ import ArchiveVisual from '@/components/ArchiveVisual';
 const tabs = {pending:'À valider',blocked:'En attente',accepted:'Validées',dismissed:'Écartées'};
 const searchable = (s:string) => s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const batches = [
+  {id:'noms', title:'Recherche par nom de famille'},
   {id:'familles', title:'Recherche sur tout l’arbre'},
   {id:'patrimoine', title:'Photos, biographies et actes'},
   {id:'branches', title:'Actes et références de décès'},
@@ -23,7 +24,7 @@ const batches = [
 ];
 const types = {place:'Lieu',sibling:'Fratrie',parent:'Filiation',date:'Date',archive:'Document',merge:'Fusion'};
 export default function QueueView(initial:Queue) {
-  const [{items,revision,coverage,people},setQueue] = useState(initial);
+  const [{items,revision,coverage,people,surnames},setQueue] = useState(initial);
   const params=useSearchParams();
   const [tab,setTab] = useState<keyof typeof tabs>(params.get('etat')==='attente'?'blocked':'pending');
   const [evidence,setEvidence]=useState<Record<string,string>>({});
@@ -91,6 +92,11 @@ export default function QueueView(initial:Queue) {
     <h1>{batch?.title ?? 'Propositions'}</h1>
     {batch ? <Link className="review-back" href="/decouvertes/validation">Toutes les propositions →</Link> :
       <p>Compare les sources avant d’ajouter une personne, une date, un lieu ou un document à l’arbre.</p>}
+    {!batch && <Link className="register-promo" href="/decouvertes/validation?lot=noms">
+      <span><small>Répertoires et actes</small><strong>Recherche par nom de famille</strong>
+        <span>{surnames.rows.length} noms · {items.filter(p=>p.batch==='noms' && p.status==='pending').length} à valider · {items.filter(p=>p.batch==='noms' && p.status==='blocked').length} en attente</span></span><span aria-hidden="true">→</span>
+    </Link>}
+    {lot==='noms' && <SurnameDirectory surnames={surnames} people={people} items={items}/>}
     {!batch && <Link className="register-promo" href="/decouvertes/validation?lot=familles">
       <span><small>Toutes les branches</small><strong>Recherche sur tout l’arbre</strong>
         <span>{people.length} fiches · {items.filter(p=>p.batch==='familles' && p.status==='pending').length} propositions à valider · {items.filter(p=>p.batch==='familles' && p.status==='blocked').length} en attente</span></span><span aria-hidden="true">→</span>
@@ -232,7 +238,7 @@ export default function QueueView(initial:Queue) {
           <strong>{p.title}</strong>
           {p.kind==='merge' ?
             <p>{p.merge?.extra ? (p.merge.extra===1?'Une fiche en double sera regroupée avec la fiche indiquée. ':p.merge.extra+' fiches en double seront regroupées avec les fiches indiquées. ') : ''}Tout est appliqué d’un seul bloc, visible par la famille, et annulable depuis l’historique tant qu’aucune autre modification n’a été faite.</p> :
-            <p>Ce changement et ses références seront enregistrés {p.kind==='sibling'?'sur les quatre fiches':p.kind==='parent'?'sur les deux fiches':'sur la fiche'} et visibles par la famille.</p>}
+            <p>Ce changement et ses références seront enregistrés {p.kind==='sibling'?'sur les quatre fiches':p.kind==='parent' || (p.kind==='date' && p.field==='marriageDateRaw')?'sur les deux fiches':'sur la fiche'} et visibles par la famille.</p>}
           {p.canDocument && <label className="review-evidence">Source consultée et fait vérifié
             <textarea required maxLength={1500} rows={3} disabled={busy} value={evidence[p.key]??''}
               placeholder="Ex. commune, année, numéro d’acte et information qui confirme la proposition"
@@ -315,4 +321,103 @@ function ActDirectory({people,items,allSources=false}:Pick<Queue,'people'|'items
     </li>)}</ul>
     {rows.length>limit && <button type="button" onClick={()=>setLimit(n=>n+20)}>Afficher la suite</button>}
   </details>;
+}
+
+function SurnameDirectory({surnames,people,items}:Pick<Queue,'surnames'|'people'|'items'>) {
+  const [query,setQuery]=useState('');
+  const [scope,setScope]=useState('');
+  const [limit,setLimit]=useState(10);
+  const {rows,unknown}=surnames;
+  const byId=useMemo(()=>new Map(people.map(p=>[p.id,p])),[people]);
+  const proposals=useMemo(()=>{
+    const map=new Map<string,Queue['items']>();
+    for (const p of items) {
+      if (p.batch!=='noms' || p.status==='dismissed') continue;
+      const list=map.get(p.target) ?? [];
+      list.push(p);
+      map.set(p.target,list);
+    }
+    return map;
+  },[items]);
+  const found=rows.filter(r=>r.result?.found).length;
+  const empty=rows.filter(r=>r.result && !r.result.found).length;
+  const terms=searchable(query).split(' ').filter(Boolean);
+  const hasProposal=(r:typeof rows[number])=>r.ids.some(id=>proposals.has(id));
+  const visible=rows.filter(r=>{
+    if (scope==='new' && !hasProposal(r)) return false;
+    if (scope==='found' && !r.result?.found) return false;
+    if (scope==='empty' && (!r.result || r.result.found)) return false;
+    if (scope==='areas' && !r.result?.areas.length) return false;
+    if (scope==='other' && r.result) return false;
+    const label=searchable([...r.names,...r.ids.map(id=>byId.get(id)?.name),
+      ...(r.result?.areas.map(a=>a.code+' '+a.name) ?? [])].join(' '));
+    return terms.every(t=>label.includes(t));
+  }).sort((a,b)=>Number(hasProposal(b))-Number(hasProposal(a)));
+  function profile(id:string) {
+    const p=byId.get(id);
+    if (!p) return null;
+    return <li key={id} style={{marginBottom:8}}>
+      <Link href={'/person/'+id} prefetch={false}>{p.name} {p.birth && '· '+p.birth} ↗</Link>
+      {proposals.get(id)?.map(d=><div key={d.key}>{d.status==='accepted' ?
+        <Link href={'/person/'+id+'?tab=sources'}>{d.title} · Validée</Link> :
+        <a href={'/decouvertes/validation?lot=noms'+(d.status==='blocked'?'&etat=attente':'')+'#proposition-'+d.key}>
+          {d.title} · {d.status==='blocked'?'En attente':'À valider'} →</a>}</div>)}
+      {!proposals.has(id) && !p.birth && p.relative &&
+        <div><Link prefetch={false} href={'/person/'+p.relative.id}>{p.relative.label} · {p.relative.name} ↗</Link></div>}
+    </li>;
+  }
+  return <>
+    <p>Sur {rows.length} noms, <strong>{found}</strong> ont une occurrence ou une piste géographique et <strong>{empty}</strong> n’ont pas donné de résultat sous cette forme.
+      {' '}Un nom commun à deux fiches ne prouve aucune parenté. Les propositions individuelles se valident séparément plus bas.</p>
+    <details className="register-notes">
+      <summary>Explorer les {rows.length} noms et les archives départementales</summary>
+      <p>Les graphies qui diffèrent par un accent sont affichées ensemble. Clique sur un nom pour voir les fiches et les propositions associées.</p>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+        <input type="search" aria-label="Chercher un nom de famille" placeholder="Nom, prénom, département" style={{padding:8,maxWidth:'100%'}}
+          value={query} onChange={e=>{setQuery(e.target.value);setLimit(10)}}/>
+        <select aria-label="Filtrer les noms de famille" style={{padding:8,maxWidth:'100%'}} value={scope} onChange={e=>{setScope(e.target.value);setLimit(10)}}>
+          <option value="">Tous les noms</option>
+          <option value="new">Avec proposition dans ce lot</option>
+          <option value="found">Avec occurrence ou piste</option>
+          <option value="areas">Avec département</option>
+          <option value="empty">Sans résultat sous ce nom</option>
+          {rows.some(r=>!r.result) && <option value="other">Hors du relevé initial</option>}
+        </select>
+      </div>
+      <p aria-live="polite">{visible.length} nom{visible.length===1?'':'s'} · {visible.reduce((n,r)=>n+r.ids.length,0)} fiche(s)</p>
+      {!visible.length && <p>Essaie un seul prénom ou une partie du nom composé, sans filtre.</p>}
+      {visible.slice(0,limit).map(r=>{
+        const result=r.result;
+        const count=r.ids.reduce((n,id)=>n+(proposals.get(id)?.length ?? 0),0);
+        const counts=result && [
+          ['Défense',result.shd],['Sûreté nationale',result.central],['Léonore',result.leonore],['Noms Insee',result.national],
+        ].filter(([,n])=>n).map(([label,n])=>label+' '+n.toLocaleString('fr-FR'));
+        return <details key={r.ids[0]} style={{padding:'9px 0',overflowWrap:'anywhere'}}>
+          <summary><strong>{r.names.join(' / ')}</strong> · {r.ids.length} fiche{r.ids.length===1?'':'s'}
+            {count>0 && ' · '+count+' proposition'+(count===1?'':'s')}</summary>
+          {!result ? <p>Ce nom ne figurait pas dans le relevé du 1er janvier 2027.</p> :
+            !result.found ? <p>Aucune occurrence retenue pour le nom complet. Rechercher aussi les variantes et les actes des proches.</p> : <>
+              {!!counts?.length && <p>Occurrences du nom · {counts.join(' · ')}</p>}
+              {result.areas.length>0 && <>
+                <p>Départements à explorer d’après {result.byBirth?'le fichier des noms (1891–2000)':'les lieux de naissance du fichier des décès'}.</p>
+                {result.areas.map(a=><div key={a.code}><a href={a.url} target="_blank" rel="noreferrer">{a.code} · {a.name} ↗</a></div>)}
+              </>}
+            </>}
+          <ul>{r.ids.map(profile)}</ul>
+        </details>;
+      })}
+      {visible.length>limit && <button type="button" onClick={()=>setLimit(n=>n+20)}>Afficher la suite</button>}
+    </details>
+    {unknown.length>0 && <details className="register-notes">
+      <summary>{unknown.length} fiches sans nom exploitable</summary>
+      <p>Les noms manquants ou provisoires ont été écartés du décompte. Les fiches des proches peuvent aider à les identifier.</p>
+      <ul>{unknown.map(profile)}</ul>
+    </details>}
+    <details className="register-notes">
+      <summary>Sources et limites de la recherche</summary>
+      <p>Au 1er janvier 2027, 826 des 836 fiches avaient un nom exploitable, avec 285 graphies pour 283 noms. Les décomptes portent sur le nom entier, sans accents, espaces ni ponctuation. Des recherches complémentaires sur les variantes et les prénoms ont servi aux propositions individuelles.</p>
+      <p>Les chiffres correspondent à des entrées dans le <a target="_blank" rel="noreferrer" href="https://www.museedelaresistanceenligne.org/musee/salleconsultation/sources_fonds_archives_fiche.php?id_source=195">répertoire de la Défense GR 16 P</a>, le <a target="_blank" rel="noreferrer" href="https://www.data.gouv.fr/datasets/dossiers-nominatifs-du-fichier-central-de-la-surete-nationale-1870-1940">fichier central de la Sûreté nationale</a> et la <a target="_blank" rel="noreferrer" href="https://www.data.gouv.fr/datasets/dossiers-individuels-de-la-legion-dhonneur-conserves-aux-archives-nationales-base-leonore">base Léonore</a>. Ils incluent des homonymes. Une entrée ne précise à elle seule ni le motif d’un dossier ni l’homologation d’un service.</p>
+      <p>Le <a target="_blank" rel="noreferrer" href="https://www.insee.fr/fr/statistiques/3536630">fichier des noms de l’Insee</a> publie des effectifs à partir de 30 occurrences et exclut notamment les personnes nées avant 1946 et décédées avant 1972. Jusqu’à trois départements de naissance sont indiqués par fréquence. À défaut, les départements proviennent des lieux de naissance relevés au moins trois fois dans les <a target="_blank" rel="noreferrer" href="https://www.data.gouv.fr/datasets/fichier-des-personnes-decedees">fichiers de décès de 1970 à novembre 2026</a>. Les liens ouvrent l’annuaire FranceArchives. Ces résultats orientent la recherche sans établir l’origine d’une famille.</p>
+    </details>
+  </>;
 }

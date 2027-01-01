@@ -28,8 +28,9 @@ test('Branches • original acts, INSEE evidence and family review',async t=>{
   assert.equal(acts.length,13);
   assert.ok(acts.every(p=>p.refs[0][1].startsWith('https://archives.eure.fr/ark:/26335/')));
   const pending=async(id:string)=>pendingCivilActs(id,await getStore(),await loadOverrides());
-  assert.equal((await pending('79')).length,2);
-  assert.ok((await pending('79')).every(d=>d.batch==='branches'));
+  assert.deepEqual((await pending('79')).map(d=>[d.batch,d.key]).sort(),[
+    ['branches','gabriel-fromage-deces'],['branches','gabriel-fromage-naissance'],['noms','gabriel-prudence-1854'],
+  ]);
   assert.equal((await pending('124')).filter(d=>d.batch==='branches').length,1);
   assert.equal((await pending('research-constant-fromage')).length,0);
   await assert.rejects(accept('constant-fromage-naissance'));
@@ -38,7 +39,7 @@ test('Branches • original acts, INSEE evidence and family review',async t=>{
   assert.equal((await pending('research-constant-fromage')).length,1);
   await accept('constant-fromage-naissance');
   await accept('gabriel-fromage-naissance');
-  assert.equal((await pending('79')).length,1);
+  assert.deepEqual((await pending('79')).map(d=>d.key).sort(),['gabriel-fromage-deces','gabriel-prudence-1854']);
   assert.equal((await getStore()).persons.get('79')?.deathDateRaw,'9 JAN 1884');
   await accept('leontine-crestey-acte');
   assert.ok(!(await getStore()).persons.get('141')?.birthDateRaw);
