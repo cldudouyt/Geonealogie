@@ -24,9 +24,9 @@ const batches = [
 ];
 const types = {place:'Lieu',sibling:'Fratrie',parent:'Filiation',date:'Date',archive:'Document',merge:'Fusion'};
 export default function QueueView(initial:Queue) {
-  const [{items,revision,coverage,people,surnames},setQueue] = useState(initial);
+  const [{items,revision,coverage,people,surnames,integration},setQueue] = useState(initial);
   const params=useSearchParams();
-  const [tab,setTab] = useState<keyof typeof tabs>(params.get('etat')==='attente'?'blocked':'pending');
+  const [tab,setTab] = useState<keyof typeof tabs>(params.get('etat')==='attente'?'blocked':params.get('etat')==='validees'?'accepted':'pending');
   const [evidence,setEvidence]=useState<Record<string,string>>({});
   const [query,setQuery]=useState('');
   const [blockFilter,setBlockFilter]=useState('all');
@@ -59,6 +59,7 @@ export default function QueueView(initial:Queue) {
     setTab(t);setBlockFilter('all');setConfirmation('');setMessage('');setError('');
     const url=new URL(window.location.href);
     if(t==='blocked') url.searchParams.set('etat','attente');
+    else if(t==='accepted') url.searchParams.set('etat','validees');
     else url.searchParams.delete('etat');
     window.history.replaceState(null,'',url);
   }
@@ -90,6 +91,13 @@ export default function QueueView(initial:Queue) {
     <header className="review-top"><Link href="/decouvertes">← Découvertes</Link><Link href="/history">Historique et annulation</Link></header>
     <p className="folio-kicker">Recherche familiale</p>
     <h1>{batch?.title ?? 'Propositions'}</h1>
+    {integration && !lot && <div className="register-promo">
+      <span><small>Intégration du 1er janvier 2027</small>
+        <strong>{integration.count} propositions intégrées · {integration.pairs} doublons regroupés · {integration.occupations} métiers ajoutés</strong>
+        <span>Les actes, les relevés et les rapprochements probables restent distingués sur chaque fiche.</span>
+      </span>
+      <Link href="/history">Historique et annulation</Link>
+    </div>}
     {batch ? <Link className="review-back" href="/decouvertes/validation">Toutes les propositions →</Link> :
       <p>Compare les sources avant d’ajouter une personne, une date, un lieu ou un document à l’arbre.</p>}
     {!batch && <Link className="register-promo" href="/decouvertes/validation?lot=noms">
@@ -188,7 +196,8 @@ export default function QueueView(initial:Queue) {
       {(query || kind || blockFilter!=='all') && <button className="review-clear" disabled={busy} onClick={clearFilters}>Effacer les filtres</button>}
     </div>
     <p className="review-guide">{tab==='blocked' ? 'Ajoute une référence pour les dossiers en attente de source. Les autres indiquent le lien ou la fiche à vérifier.' :
-      'Chaque proposition se traite séparément. Les sources restent marquées « À vérifier » jusqu’au contrôle des originaux.'}</p>
+      tab==='accepted' ? 'Les sources et leur degré de certitude sont consultables sur chaque fiche.' :
+      'Chaque proposition se traite séparément. Compare les références et les dates avant de valider.'}</p>
     <p role="status" className="review-result">{message}</p>
     {!rows.length && (query || kind || blockFilter!=='all') ?
       <p>Aucun résultat dans « {tabs[tab]} ». Change d’onglet ou efface les filtres.</p> :

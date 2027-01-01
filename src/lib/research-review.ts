@@ -362,12 +362,16 @@ export async function researchQueue() {
     id:p.id, name:p.displayName, birth:p.birthDateRaw?display(p.birthDateRaw):'', death:p.deathDateRaw?display(p.deathDateRaw):'',
     born:p.birthPlace, died:p.deathPlace, relative:nextRelative(p.id),
   }));
-  return { surnames:surnameReport(g.persons.values()), coverage:familyCoverage(g), revision:state.revision ?? 0, items, people };
+  const imported=state.reviewedJanuary2027;
+  const integration=imported && imported!=='reverted' ? {
+    pairs:imported.pairs.length, occupations:imported.occupations.length, count:imported.keys.length,
+  } : null;
+  return { integration, surnames:surnameReport(g.persons.values()), coverage:familyCoverage(g), revision:state.revision ?? 0, items, people };
 }
 export type Queue = Awaited<ReturnType<typeof researchQueue>>;
 export type Decision = 'accept' | 'dismiss' | 'reopen';
 export class ReviewConflict extends Error {}
-function applyMerge(p: MergeProposal, g: Graph, state: Overrides) {
+export function applyMerge(p: MergeProposal, g: Graph, state: Overrides) {
   const recordOf = (id: string) => state.newPersons.find(n => n.id === id) ?? state.persons[id];
   state.mergedPersons ??= {}; state.deletedPersonIds ??= [];
   for (const { keep, drop } of p.groups) {
@@ -439,47 +443,70 @@ export async function decide(key:string, action:Decision, revision:number, actor
     if (action==='reopen') { delete state.researchDecisions[key]; return; }
     if (action==='dismiss') { state.researchDecisions[key]='dismissed'; return; }
     if (p.kind==='merge') { applyMerge(p, g, state); state.researchDecisions[key]='accepted'; return; }
-    if (p.kind==='parent') {
-      const parent = relativeId(p);
-      if (!p.existing) state.newPersons.push({ id:parent, givenNames:p.given, surname:p.surname, sex:p.sex });
-      (state.parentLinks ??= []).push({child:p.target,parent});
-    }
-    if (p.kind==='sibling') {
-      const child = relativeId(p);
-      state.newPersons.push({ id:child, givenNames:p.given, surname:p.surname, sex:p.sex,
-        birthDateRaw:p.birth, ...(p.death ? {deathDateRaw:p.death} : {}) });
-      for (const [parent] of p.parents) (state.parentLinks ??= []).push({child,parent});
-    }
-    if (p.kind==='date' && p.field==='marriageDateRaw') {
-      (state.marriageCorrections ??= []).push({familyId:p.familyId,husband:p.target,wife:p.spouse,
-        place:p.place,from:p.from,to:p.to});
-    }
-    for (const id of ids) {
-      const record = state.newPersons.find(n=>n.id===id) ?? (state.persons[id] ??= {});
-      if (p.kind==='date' && p.field!=='marriageDateRaw') record[p.field]=p.to;
-      if (p.kind==='place') {
-        record.birthPlace=p.to;
-        record.birthPlaceFull=p.toFull;
-        record.birthLat=null;
-        record.birthLon=null;
-      }
-      const event = p.kind==='place' ? 'Naissance' : p.kind==='date' ? (p.field==='birthDateRaw'?'Naissance':p.field==='marriageDateRaw'?'Mariage':'Décès') :
-        (p.kind==='parent' || p.kind==='sibling') ? 'Filiation' : p.image ? 'Photographie' : 'Document';
-      if (documented) (record.sources ??= []).push({
-        id:crypto.randomUUID(),event,confidence:'unverified',
-        reference:'Vérification familiale · '+row.title+' — '+note,
-      });
-      for (const [index,[label,url]] of p.refs.entries()) {
-        const source: SourceEvidence = {
-          id:crypto.randomUUID(), event:p.kind==='archive' && p.civilEvent && index===0 ? p.civilEvent : event,
-          url, confidence:'unverified',
-          reference:[label, p.name+' · '+row.title, p.locator, p.detail, p.caution, p.kind==='archive' && p.license].filter(Boolean).join(' — '),
-          ...(p.kind==='archive' && index===0 ? { archive:{ title:p.title, image:p.image, license:p.license } } : {})
-        };
-        (record.sources ??= []).push(source);
-      }
-    }
-    state.researchDecisions[key]='accepted';
+    applyAddition(p, state, row.title, ids, 'unverified', documented ? note : undefined);
   });
   clearStore();
+}
+
+type Addition = Exclude<Proposal, {kind:'merge'}>;
+function applyAddition(p: Addition, state: Overrides, title: string, ids: string[], confidence: SourceEvidence['confidence'], note?: string) {
+  if (p.kind==='parent') {
+    const parent = relativeId(p);
+    if (!p.existing) state.newPersons.push({ id:parent, givenNames:p.given, surname:p.surname, sex:p.sex });
+    (state.parentLinks ??= []).push({child:p.target,parent});
+  }
+  if (p.kind==='sibling') {
+    const child = relativeId(p);
+    state.newPersons.push({ id:child, givenNames:p.given, surname:p.surname, sex:p.sex,
+      birthDateRaw:p.birth, ...(p.death ? {deathDateRaw:p.death} : {}) });
+    for (const [parent] of p.parents) (state.parentLinks ??= []).push({child,parent});
+  }
+  if (p.kind==='date' && p.field==='marriageDateRaw') {
+    (state.marriageCorrections ??= []).push({familyId:p.familyId,husband:p.target,wife:p.spouse,
+      place:p.place,from:p.from,to:p.to});
+  }
+  for (const id of ids) {
+    const record = state.newPersons.find(n=>n.id===id) ?? (state.persons[id] ??= {});
+    if (p.kind==='date' && p.field!=='marriageDateRaw') record[p.field]=p.to;
+    if (p.kind==='place') {
+      record.birthPlace=p.to;
+      record.birthPlaceFull=p.toFull;
+      record.birthLat=null;
+      record.birthLon=null;
+    }
+    const event = p.kind==='place' ? 'Naissance' : p.kind==='date' ? (p.field==='birthDateRaw'?'Naissance':p.field==='marriageDateRaw'?'Mariage':'Décès') :
+      (p.kind==='parent' || p.kind==='sibling') ? 'Filiation' : p.image ? 'Photographie' : 'Document';
+    if (note) (record.sources ??= []).push({
+      id:crypto.randomUUID(),event,confidence:'unverified',
+      reference:'Vérification familiale · '+title+' — '+note,
+    });
+    for (const [index,[label,url]] of p.refs.entries()) {
+      const source: SourceEvidence = {
+        id:crypto.randomUUID(), event:p.kind==='archive' && p.civilEvent && index===0 ? p.civilEvent : event,
+        url, confidence,
+        reference:[label, p.name+' · '+title, p.locator, p.detail, p.caution, p.kind==='archive' && p.license].filter(Boolean).join(' — '),
+        ...(p.kind==='archive' && index===0 ? { archive:{ title:p.title, image:p.image, license:p.license } } : {})
+      };
+      (record.sources ??= []).push(source);
+    }
+  }
+  (state.researchDecisions ??= {})[p.key]='accepted';
+}
+
+export function acceptReviewedSources(g:Graph, state:Overrides, reviewed:Map<string,SourceEvidence['confidence']>, touched:Set<string>) {
+  const keys:string[]=[];
+  for (const p of [...catalog, ...indexProposals(g)]) {
+    const confidence=reviewed.get(p.key);
+    if (!confidence || p.kind==='merge' || p.hold) continue;
+    const row=preview(p,g,state);
+    if (row.status!=='pending') continue;
+    const ids=[p.target];
+    if (p.kind==='date' && p.field==='marriageDateRaw') ids.push(p.spouse);
+    if (p.kind==='parent' || p.kind==='sibling') ids.push(relativeId(p));
+    if (p.kind==='sibling') ids.push(...p.parents.map(([id])=>id));
+    applyAddition(p,state,row.title,ids,confidence);
+    ids.forEach(id=>touched.add(id));
+    keys.push(p.key);
+  }
+  return keys;
 }

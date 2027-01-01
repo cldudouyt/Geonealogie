@@ -16,8 +16,8 @@ export async function middleware(request: NextRequest) {
     } else if (person) {
       login.searchParams.set('person', person[1]);
       if (tab === 'famille' || tab === 'sources') login.searchParams.set('tab', tab);
-    } else if (pathname === '/decouvertes/validation' && request.nextUrl.searchParams.get('etat')==='attente') {
-      login.searchParams.set('etat','attente');
+    } else if (pathname === '/decouvertes/validation' && ['attente','validees'].includes(request.nextUrl.searchParams.get('etat') || '')) {
+      login.searchParams.set('etat',request.nextUrl.searchParams.get('etat')==='attente'?'attente':'validees');
       if (lot==='registres'||lot==='eure'||lot==='branches'||lot==='patrimoine'||lot==='familles'||lot==='noms') login.searchParams.set('lot',lot);
     } else if (pathname === '/decouvertes/validation' && (lot === 'noms' || lot === 'familles' || lot === 'patrimoine' || lot === 'branches' || lot === 'eure' || lot === 'registres' || lot === 'gros-mercader' || lot === 'rita' || lot === 'erreurs')) {
       login.searchParams.set('lot', lot);

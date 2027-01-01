@@ -62,6 +62,7 @@ export interface Overrides {
   /** Parent links of the GEDCOM file judged wrong, detached without deleting anyone. */
   removedParentLinks?: {child: string; parent: string}[];
   researchDecisions?: Record<string, 'accepted' | 'dismissed'>;
+  reviewedJanuary2027?: { keys:string[]; pairs:string[][]; occupations:string[] } | 'reverted';
   revision?: number;
   personVersions?: Record<string, number>;
   updatedAt?: Record<string, string>;
@@ -77,7 +78,21 @@ export interface Overrides {
 
 
 const empty = (): Overrides => ({ persons: {}, newPersons: [], deletedPersonIds: [], mergedPersons: {}, ignoredDoublons: [], revision: 0, history: [] });
-export async function loadOverrides(): Promise<Overrides> { return readState('overrides', empty()); }
+export async function loadOverrides(): Promise<Overrides> {
+  const state = await readState('overrides', empty());
+  // One reviewed release on the family's production tree. No writes in previews,
+  // on anonymous requests, or on behalf of readers and contributors.
+  if (!state.reviewedJanuary2027 && process.env.VERCEL_ENV === 'production' &&
+      (process.env.DATABASE_URL || process.env.POSTGRES_URL)) {
+    const { getSession } = await import('./session');
+    if ((await getSession())?.role==='admin') {
+      const { integrateReviewed } = await import('./reviewed-january');
+      await integrateReviewed(state);
+      return readState('overrides', empty());
+    }
+  }
+  return state;
+}
 /** The record a merged id now lives on, following chains of merges; undefined when the id was never merged. */
 export function mergedInto(merged: Record<string, string> | undefined, id: string): string | undefined {
   const bare = (value: string) => value.replace(/@/g, '');
@@ -149,7 +164,9 @@ export async function restoreLatest(entryId: string, actor: string): Promise<voi
     delete s.excludedMarriages;
     delete s.marriageCorrections;
     delete s.researchDecisions;
+    const undoImport = s.reviewedJanuary2027 && !last.before.reviewedJanuary2027;
     Object.assign(s, structuredClone(last.before));
+    if (undoImport) s.reviewedJanuary2027='reverted';
     s.revision = revision;
     s.personVersions = versions;
 

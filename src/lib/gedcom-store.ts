@@ -11,7 +11,7 @@ import { readGedcom } from 'read-gedcom';
 import { reconcileFamilies, type UnionFacts } from './gedcom/family-reconciliation';
 import { cleanRtf } from './gedcom/rtf-cleaner';
 import { normalizeDate, extractYear } from './gedcom/date-normalizer';
-import { loadOverrides, clearOverridesCache, type NewPerson } from './overrides-store';
+import { loadOverrides, clearOverridesCache, type NewPerson, type Overrides } from './overrides-store';
 import { applyGeoCache } from './geocoder';
 import type { TreeData, TreeNode, TreeLink } from './types/tree';
 
@@ -51,6 +51,7 @@ export interface PersonRecord {
   burialDateRaw?: string;
   burialPlace?: string;
   occupation?: string;
+  occupationEdited?: boolean;
   occupations: string[];
   nationality?: string;
   isAdopted: boolean;
@@ -186,7 +187,7 @@ function coordsFromMap(getMap: () => { get: (tag: string) => unknown } | undefin
   }
 }
 
-async function buildStore(): Promise<GedcomStore> {
+export async function buildStore(overrides: Overrides): Promise<GedcomStore> {
 
   const gedcomPath = process.env.GEDCOM_PATH
     ? path.resolve(process.env.GEDCOM_PATH)
@@ -524,7 +525,7 @@ async function buildStore(): Promise<GedcomStore> {
   const rawCount = persons.size;
 
   // Apply manual overrides on top of GEDCOM data
-  await applyOverrides(s);
+  applyOverrides(s, overrides);
 
   const finalCount = s.persons.size;
   const dedupMsg = finalCount < rawCount ? ` (${rawCount - finalCount} doublons supprimés)` : '';
@@ -533,7 +534,8 @@ async function buildStore(): Promise<GedcomStore> {
 }
 
 export async function getStore(): Promise<GedcomStore> {
-  const revision = (await loadOverrides()).revision ?? 0;
+  const state = await loadOverrides();
+  const revision = state.revision ?? 0;
   if (revision !== storeRevision) { storePromise = null; storeRevision = revision; }
   if (storePromise && Date.now() - storeBuiltAt > STORE_TTL_MS) {
     storePromise = null;
@@ -541,7 +543,7 @@ export async function getStore(): Promise<GedcomStore> {
   }
   if (!storePromise) {
     storeBuiltAt = Date.now();
-    storePromise = buildStore().catch(error => { storePromise = null; throw error; });
+    storePromise = buildStore(state).catch(error => { storePromise = null; throw error; });
   }
   return storePromise;
 }
@@ -586,8 +588,7 @@ function newPersonToRecord(np: NewPerson): PersonRecord {
   };
 }
 
-async function applyOverrides(s: GedcomStore): Promise<void> {
-  const overrides = await loadOverrides();
+function applyOverrides(s: GedcomStore, overrides: Overrides): void {
 
   // Apply edits to existing persons
   for (const [id, edit] of Object.entries(overrides.persons)) {
@@ -611,7 +612,7 @@ async function applyOverrides(s: GedcomStore): Promise<void> {
     if (edit.burialPlace !== undefined) person.burialPlace       = edit.burialPlace;
     if (edit.chrDateRaw  !== undefined) person.chrDateRaw        = edit.chrDateRaw;
     if (edit.chrPlace    !== undefined) person.chrPlace          = edit.chrPlace;
-    if (edit.occupation  !== undefined) { person.occupation = edit.occupation; if (!person.occupations.includes(edit.occupation)) person.occupations = [edit.occupation, ...person.occupations]; }
+    if (edit.occupation  !== undefined) { person.occupationEdited = true; person.occupation = edit.occupation; if (!person.occupations.includes(edit.occupation)) person.occupations = [edit.occupation, ...person.occupations]; }
     if (edit.nationality !== undefined) person.nationality       = edit.nationality;
     if (edit.isAdopted   !== undefined) person.isAdopted         = edit.isAdopted;
     if (edit.notes       !== undefined) person.notes             = edit.notes;
@@ -1002,6 +1003,21 @@ export async function getSiblings(id: string): Promise<PersonRecord[]> {
     .filter(Boolean) as PersonRecord[];
 }
 
+// GEDCOM occupations are not necessarily in chronological order. Keep a family
+// edit authoritative, and never turn a missing date into a fabricated year.
+export function lastOccupation(p: Pick<PersonRecord, 'occupation'|'occupations'|'events'|'occupationEdited'>): string | undefined {
+  const clean = (v?:string) => v?.trim().replace(/\s+Ñ\s+/g,' · ').split(/\s+puis\s+/i).at(-1)?.trim() || undefined;
+  if (p.occupationEdited) return clean(p.occupation);
+  let latest = '', job: string | undefined;
+  for (const e of p.events) {
+    if (!e.dateRaw || !p.occupations.includes(e.type) || !clean(e.type)) continue;
+    const end = e.dateRaw.split(/\s+(?:TO|AND)\s+/i).at(-1);
+    const date = normalizeDate(end) || normalizeDate(e.dateRaw);
+    if (date && date >= latest) { latest = date; job = e.type; }
+  }
+  return clean(job) || p.occupations.map(clean).filter(Boolean).at(-1) || clean(p.occupation);
+}
+
 export async function getTreeCentered(rootId: string, generations = 2): Promise<TreeData> {
   const s = await getStore();
   const depth = Math.min(Math.max(Math.round(generations) || 2, 1), 8);
@@ -1072,7 +1088,7 @@ export async function getTreeCentered(rootId: string, generations = 2): Promise<
       sex: p.sex,
       birthYear: p.birthYear,
       deathYear: p.deathYear,
-      occupation: p.occupation,
+      occupation: lastOccupation(p),
       photoUrl: p.photoUrl,
       isAdopted: p.isAdopted,
     }));

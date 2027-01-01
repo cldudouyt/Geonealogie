@@ -120,7 +120,7 @@ function PersonCard({
       className={`ancestor-card${isCenter ? ' root-card' : ''}${fluid ? ' fluid-card' : ''}`}
       role="button"
       tabIndex={0}
-      aria-label={`Explorer ${person.displayName}`}
+      aria-label={[`Explorer ${person.displayName}`, person.occupation].filter(Boolean).join(', ')}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}
       onClick={onClick}
       title={isCenter ? `Voir la fiche de ${person.displayName}` : `Centrer sur ${person.displayName}`}
@@ -201,6 +201,13 @@ function PersonCard({
             </span>
           )}
         </p>
+      )}
+      {person.occupation && (
+        <p title={person.occupation} className="tree-occupation" style={{
+          fontSize: 12, margin: '3px 0 0', lineHeight: 1.28, color: metaColor, fontStyle: 'italic',
+          ...(size ? { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 0 }
+            : { overflowWrap: 'anywhere' }),
+        }}>{person.occupation}</p>
       )}
     </div>
   );
@@ -431,7 +438,7 @@ function CardGrid({ persons, onNav, isSibling, descendants }: { persons: TreeNod
 }
 
 const ExtraSpouses = createContext(new Map<string, TreePartner[]>());
-const PARTNER_HEIGHT = 62;
+const PARTNER_HEIGHT = 80;
 
 function PartnerLinks({ person, onNav, desktop = false }: {
   person: TreeNode; onNav: (id: string) => void; desktop?: boolean;
@@ -445,7 +452,7 @@ function PartnerLinks({ person, onNav, desktop = false }: {
     {partners.map(partner => (
     <button type="button" key={partner.id} onClick={() => onNav(partner.id)}
       aria-label={partner.displayName + ', ' + spouseLabel(person, partner)}
-      title={partner.displayName}
+      title={[partner.displayName,partner.occupation].filter(Boolean).join(' · ')}
       style={{
         display: 'block', width: '100%', minHeight: 46, height: desktop ? PARTNER_HEIGHT - 4 : undefined,
         padding: '4px 6px', borderRadius: 10, border: '1px dashed #9dac9b',
@@ -457,6 +464,10 @@ function PartnerLinks({ person, onNav, desktop = false }: {
       <span style={desktop ? { overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' } : undefined}>
         {partner.displayName}
       </span>
+      {partner.occupation && <span style={{ display: 'block', fontSize: 11.5, fontWeight: 400,
+        overflow: 'hidden', ...(desktop && { whiteSpace: 'nowrap', textOverflow: 'ellipsis' }) }}>
+        {partner.occupation}
+      </span>}
     </button>
     ))}
   </div>;
@@ -678,14 +689,14 @@ function MobileTree({ family, onNav }: { family: FamilyView; onNav: (id: string)
 }
 
 /* ── Desktop pedigree ───────────────────────────────────────── */
-const FOCUS_SIZE: CardSize = { w: 208, h: 134, font: 16.5, meta: 12, pad: '7px 8px' };
-const KIN_SIZE: CardSize = { w: 180, h: 126, font: 15.0, meta: 12, pad: '7px 8px' };
+const FOCUS_SIZE: CardSize = { w: 208, h: 154, font: 16.5, meta: 12, pad: '7px 8px' };
+const KIN_SIZE: CardSize = { w: 180, h: 146, font: 15.0, meta: 12, pad: '7px 8px' };
 const GEN_SIZES: CardSize[] = [
   FOCUS_SIZE,
-  { w: 200, h: 130, font: 15.5, meta: 12, pad: '7px 8px' },
-  { w: 170, h: 126, font: 15.0, meta: 12, pad: '7px 8px' },
-  { w: 150, h: 122, font: 14.5, meta: 12, pad: '7px 8px' },
-  { w: 140, h: 120, font: 14.0, meta: 12, pad: '7px 8px' },
+  { w: 200, h: 150, font: 15.5, meta: 12, pad: '7px 8px' },
+  { w: 170, h: 146, font: 15.0, meta: 12, pad: '7px 8px' },
+  { w: 150, h: 142, font: 14.5, meta: 12, pad: '7px 8px' },
+  { w: 140, h: 140, font: 14.0, meta: 12, pad: '7px 8px' },
 ];
 const genSize = (gen: number) => GEN_SIZES[Math.min(gen, GEN_SIZES.length - 1)];
 

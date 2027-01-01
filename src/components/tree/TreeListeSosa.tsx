@@ -136,6 +136,9 @@ export default function TreeListeSosa({ treeData, generations }: TreeListeSosaPr
                 }}>
                   {ancestor.displayName}
                 </div>
+                {ancestor.occupation && <div style={{ fontSize: 13, color: '#435c4e', marginTop: 2, overflowWrap: 'anywhere' }}>
+                  {ancestor.occupation}
+                </div>}
                 {meta && (
                   <div style={{
                     fontSize: 12,

@@ -17,8 +17,8 @@ export default function LoginPage() {
     const tab = params.get('tab');
     if (params.get('audit') === 'liens') {
       window.location.assign('/anomalies?type=liens');
-    } else if (params.get('etat')==='attente') {
-      window.location.assign('/decouvertes/validation?etat=attente'+((lot==='registres'||lot==='eure'||lot==='branches'||lot==='patrimoine'||lot==='familles'||lot==='noms')?'&lot='+lot:''));
+    } else if (params.get('etat')==='attente' || params.get('etat')==='validees') {
+      window.location.assign('/decouvertes/validation?etat='+(params.get('etat')==='attente'?'attente':'validees')+((lot==='registres'||lot==='eure'||lot==='branches'||lot==='patrimoine'||lot==='familles'||lot==='noms')?'&lot='+lot:''));
     } else if (person && /^[a-zA-Z0-9_-]+$/.test(person)) {
       window.location.assign('/person/' + person + (tab === 'famille' || tab === 'sources' ? '?tab=' + tab : ''));
     } else if (lot === 'noms' || lot === 'familles' || lot === 'patrimoine' || lot === 'branches' || lot === 'eure' || lot === 'registres' || lot === 'gros-mercader' || lot === 'rita' || lot === 'erreurs') window.location.assign('/decouvertes/validation?lot=' + lot);

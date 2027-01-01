@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { TreeData } from '@/lib/types';
 import { useAncestorLayout, type AncestorNode } from './useAncestorLayout';
@@ -133,15 +133,21 @@ function getViewBox(mode: RadialMode, rings: number): string {
 /* ── Main component ─────────────────────────────────────────── */
 export default function TreeRadial({ treeData, generations, mode, onFocus }: TreeRadialProps) {
   const router = useRouter();
+  const [hover, setHover] = useState<string>();
   const ancestors = useAncestorLayout(treeData, generations);
 
   const segments = useMemo(() => buildRadial(ancestors, mode), [ancestors, mode]);
   const root = ancestors.find(a => a.gen === 0);
 
+  const current = ancestors.find(a => a.id === hover) ?? root;
   const deepest = segments.reduce((m, seg) => Math.max(m, seg.node.gen), 0);
   const viewBox = getViewBox(mode, Math.max(MIN_RINGS, deepest));
 
   return (
+    <div>
+      <div style={{ minHeight: 26, padding: '4px 16px', textAlign: 'center', fontSize: 14, color: '#344e40' }}>
+        {current?.occupation && <><strong>{current.displayName}</strong> · {current.occupation}</>}
+      </div>
     <div
       style={{
         display: 'flex',
@@ -165,7 +171,9 @@ export default function TreeRadial({ treeData, generations, mode, onFocus }: Tre
         {segments.map(seg => (
           <g
             key={seg.node.ahnen}
-            role="button" tabIndex={0} aria-label={`Explorer ${seg.node.displayName}`}
+            role="button" tabIndex={0} aria-label={[`Explorer ${seg.node.displayName}`, seg.node.occupation].filter(Boolean).join(', ')}
+            onMouseEnter={() => setHover(seg.node.id)} onMouseLeave={() => setHover(undefined)}
+            onFocus={() => setHover(seg.node.id)} onBlur={() => setHover(undefined)}
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (onFocus) onFocus(seg.node.id); else router.push(`/person/${seg.node.id}`); } }}
             style={{ cursor: 'pointer' }}
             onClick={() => onFocus ? onFocus(seg.node.id) : router.push(`/person/${seg.node.id}`)}
@@ -193,7 +201,7 @@ export default function TreeRadial({ treeData, generations, mode, onFocus }: Tre
               </text>
             )}
             <title>
-              {seg.node.displayName}
+              {seg.node.displayName}{seg.node.occupation && ' · '+seg.node.occupation}
               {seg.node.birthYear ? ` (${seg.node.birthYear}${seg.node.deathYear ? `–${seg.node.deathYear}` : ''})` : ''}
             </title>
           </g>
@@ -208,6 +216,7 @@ export default function TreeRadial({ treeData, generations, mode, onFocus }: Tre
             onClick={() => onFocus ? onFocus(root.id) : router.push(`/person/${root.id}`)}
           >
 
+            <title>{[root.displayName, root.occupation].filter(Boolean).join(' · ')}</title>
             <circle
               r={ROOT_R}
               fill="#1e3a2f"
@@ -239,6 +248,7 @@ export default function TreeRadial({ treeData, generations, mode, onFocus }: Tre
           </g>
         )}
       </svg>
+    </div>
     </div>
   );
 }
