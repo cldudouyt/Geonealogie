@@ -1,5 +1,5 @@
 {
   "framework": "nextjs",
-  "buildCommand": "next build",
+  "buildCommand": "next build && node --import tsx scripts/integrate-reviewed.ts",
   "outputDirectory": ".next"
 }

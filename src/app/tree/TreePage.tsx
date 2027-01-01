@@ -27,7 +27,7 @@ function OtherPartners({ data, generations, select }: {
       <strong>{names.get(id)}</strong>
       {others.map(partner => <button key={partner.id} type="button" className="secondary-action" aria-label={partner.displayName}
         style={{ minHeight: 44, whiteSpace: 'normal' }} onClick={() => select(partner.id)}>
-        <span style={{ ...unionColors(partner.kind), borderRadius: 6, padding: '2px 6px', fontSize: 12 }}>{unionLabels[partner.kind]}</span> {partner.displayName}
+        <span style={{ ...unionColors(partner.kind), borderRadius: 6, padding: '2px 6px', fontSize: 12 }}>{unionLabels[partner.kind]}</span> {partner.displayName}{partner.occupation && <small> · {partner.occupation}</small>}
       </button>)}
     </div>)}
   </section>;
@@ -406,6 +406,7 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
           <>
             <p className="folio-kicker">Personne sélectionnée</p>
             <h2 id="person-preview-title">{selected.displayName}</h2>
+            {selected.occupation && <p style={{ overflowWrap: 'anywhere' }}>{selected.occupation}</p>}
             {(selected.birthYear || selected.deathYear) && (
               <p>{[selected.birthYear, selected.deathYear].filter(Boolean).join(' – ')}</p>
             )}
@@ -531,6 +532,7 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
           : parts[0]?.slice(0, 2).toUpperCase() ?? '?';
         const meta = [
           focusNode.birthYear && focusNode.deathYear ? `${focusNode.birthYear} – ${focusNode.deathYear}` : focusNode.birthYear ?? null,
+          focusNode.occupation,
         ].filter(Boolean).join(' · ');
         return (
           <div className="tree-context" style={{ padding: '0 32px 16px' }}>
@@ -575,7 +577,7 @@ export default function TreePage({ defaultFocusId, userPersonId }: { defaultFocu
                     Centre de l&apos;arbre
                   </span>
                 </div>
-                {meta && <div style={{ fontSize: 13, color: '#6c7064', marginTop: 2 }}>{meta}</div>}
+                {meta && <div style={{ fontSize: 13, color: '#53665a', marginTop: 2, overflowWrap: 'anywhere' }}>{meta}</div>}
               </div>
               {/* Buttons */}
               <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>

@@ -13,6 +13,9 @@ const newsreader = localFont({ src: [
 ], variable: '--font-serif', display: 'swap' });
 const hanken = localFont({ src: '../../node_modules/@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2', variable: '--font-sans', weight: '100 900', display: 'swap' });
 
+// Authenticated pages read the current tree at request time, never during the build.
+export const dynamic = 'force-dynamic';
+
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
