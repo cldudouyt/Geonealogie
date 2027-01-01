@@ -52,16 +52,24 @@ function blocked(p: Proposal, g: Graph, state: Overrides): string {
   if (p.kind === 'merge') return blockedMerge(p, g, state);
   const person = g.persons.get(p.target);
   if (!person && p.target.startsWith('research-')) return 'Filiation à valider au préalable · '+p.name+'.';
+  if (p.target==='research-desire-rouland' && person?.displayName==='Désiré Ovide ROULAND')
+    return 'Cette fiche porte encore le prénom Désiré. Compare l’acte n° 15 de Calleville et le mariage à Brionne avant de rectifier le prénom en Arsène sur la fiche.';
   if (!person || person.displayName !== p.name) return 'La fiche a été renommée, supprimée ou fusionnée. Comparaison nécessaire.';
   if (p.batch==='eure') {
     const dates: Record<string,string[]> = {
-      '122':['4 NOV 1883'], '126':['1849','20 DEC 1849'], '127':['1857','16 FEB 1857'],
+      '122':['4 NOV 1883'], '123':['6 MAY 1889','14 MAY 1889'], '126':['1849','20 DEC 1849'], '127':['1857','16 FEB 1857'],
       '134':['1870','5 APR 1868'], '135':['7 NOV 1859'],
     };
     if (dates[p.target] && !dates[p.target].includes(person.birthDateRaw || ''))
       return 'La date de naissance a changé. Vérifie la fiche avec le registre.';
-    if (p.target.startsWith('research-') && !g.childToParents.get('127')?.includes(p.target))
-      return 'Vérifie le lien avec Rose Gaillard avant de remonter cette branche.';
+    const child = ['research-desire-rouland','research-rose-durand'].includes(p.target) ? '134' : '127';
+    if (p.target.startsWith('research-') && !g.childToParents.get(child)?.includes(p.target))
+      return 'Vérifie le lien avec '+(child==='134'?'Eugénie Rouland':'Rose Gaillard')+' avant de remonter cette branche.';
+    if (p.target==='123' && (!['134','135'].every(id=>g.childToParents.get('123')?.includes(id)) ||
+        !g.spouseRelations.get('123')?.some(r=>r.spouseId==='122' && r.marriageDateRaw==='7 SEP 1907')))
+      return 'Vérifie les parents et le mariage d’Émilienne avant de continuer.';
+    if (p.kind==='archive' && p.civilEvent==='Décès' && person.deathDateRaw!==(p.target==='126'?'2 MAR 1888':'21 JAN 1902'))
+      return 'La date de décès a changé. Vérifie la fiche avec le registre.';
     if (['122','126','127'].includes(p.target) && !['126','127'].every(id=>g.childToParents.get('122')?.includes(id)))
       return 'Les parents de Joseph Houdet ont changé. Vérifie cette famille.';
   }
@@ -136,6 +144,15 @@ function blocked(p: Proposal, g: Graph, state: Overrides): string {
     return 'Une fiche similaire existe ou a été retirée. Vérifie les doublons.';
   }
   return '';
+}
+
+// Use the same identity checks on the profile as at approval. Only the admin sees pending links.
+export function pendingCivilActs(id:string, g:Graph, state:Overrides) {
+  return catalog.flatMap(p=>{
+    if (p.target!==id || p.kind!=='archive' || !p.civilEvent || p.hold ||
+        state.researchDecisions?.[p.key] || blocked(p,g,state)) return [];
+    return [{key:p.key,title:p.title,locator:p.locator,refs:p.refs,caution:p.caution}];
+  });
 }
 
 function otherOccupations(keep: PersonRecord, others: PersonRecord[]) {
@@ -318,7 +335,8 @@ export async function decide(key:string, action:Decision, revision:number, actor
       });
       for (const [index,[label,url]] of p.refs.entries()) {
         const source: SourceEvidence = {
-          id:crypto.randomUUID(), event, url, confidence:'unverified',
+          id:crypto.randomUUID(), event:p.kind==='archive' && p.civilEvent && index===0 ? p.civilEvent : event,
+          url, confidence:'unverified',
           reference:[label, p.name+' · '+row.title, p.locator, p.detail, p.caution, p.kind==='archive' && p.license].filter(Boolean).join(' — '),
           ...(p.kind==='archive' && index===0 ? { archive:{ title:p.title, image:p.image, license:p.license } } : {})
         };

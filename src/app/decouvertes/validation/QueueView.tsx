@@ -38,7 +38,7 @@ export default function QueueView(initial:Queue) {
   const selection = lot==='erreurs' ? checks.flatMap(key=>items.filter(p=>p.key===key)) : lot==='rita' ? items.filter(p=>p.key==='rita') : priority ? ['copies-gros','copies-ramon'].flatMap(key=>items.filter(p=>p.key===key)) : batch ? items.filter(p=>p.batch===batch.id) : items;
   const terms=searchable(query).split(' ').filter(Boolean);
   const matches=selection.filter(p=>{
-    if (kind && p.kind!==kind) return false;
+    if (kind==='civil' ? p.kind!=='archive' || !p.civilEvent : kind && p.kind!==kind) return false;
     if (!terms.length) return true;
     const words=searchable([p.title,p.name,p.locator,p.detail,p.current,...p.refs.map(([label])=>label)].join(' '));
     return terms.every(t=>words.includes(t));
@@ -88,10 +88,11 @@ export default function QueueView(initial:Queue) {
       <span><small>Archives départementales · Actes numérisés</small><strong>Familles de l’Eure</strong>
         Houdet, Gaillard, Rouland et Lédos · {items.filter(p=>p.batch==='eure' && p.status==='pending').length} à valider</span>
       <span aria-hidden="true">→</span></Link>}
+    {lot==='eure' && <p>Pour consulter uniquement les originaux, sélectionne « Actes d’état civil ». Chaque acte peut être ajouté à la fiche sans accepter les corrections proposées.</p>}
     {lot==='eure' && <details className="register-notes">
       <summary>Comment vérifier les actes et remonter la branche ?</summary>
       <p>Les liens AD 27 ouvrent les pages des registres de l’Eure. Pour un acte sur deux vues, ouvre aussi la suite. Les dates, lieux et liens de parenté se valident séparément.</p>
-      <p>Commence par les parents de Rose Gaillard pour accéder aux générations précédentes. Dans « En attente », le bouton « Voir la filiation à valider » te ramène au lien nécessaire.</p>
+      <p>Commence par les parents de Rose Gaillard et d’Eugénie Rouland pour accéder aux générations précédentes. Dans « En attente », le bouton « Voir la filiation à valider » te ramène au lien nécessaire.</p>
     </details>}
     {!batch && <Link className="register-promo" href="/decouvertes/validation?lot=registres">
       <span><small>Dossier de recherche · Vosges et Bas-Rhin</small><strong>De Remiremont à Strasbourg</strong>
@@ -137,7 +138,7 @@ export default function QueueView(initial:Queue) {
         <input type="search" aria-label="Rechercher dans les propositions" placeholder="Nom, lieu ou cote d’archives" value={query} disabled={busy}
           onChange={e=>{setQuery(e.target.value);setConfirmation('');setBlockFilter('all')}}/>
         <select aria-label="Type de proposition" value={kind} disabled={busy} onChange={e=>{setKind(e.target.value);setBlockFilter('all');setConfirmation('')}}>
-          <option value="">Tous les types</option><option value="parent">Filiations</option><option value="sibling">Frères et sœurs</option><option value="date">Dates</option><option value="place">Lieux de naissance</option><option value="archive">Documents et images</option><option value="merge">Copies de fiches</option>
+          <option value="">Tous les types</option><option value="parent">Filiations</option><option value="sibling">Frères et sœurs</option><option value="date">Dates</option><option value="place">Lieux de naissance</option><option value="civil">Actes d’état civil</option><option value="archive">Documents et images</option><option value="merge">Copies de fiches</option>
         </select>
       </div>
       <nav aria-label="État des propositions">
@@ -161,7 +162,7 @@ export default function QueueView(initial:Queue) {
       !rows.length && (priority && tab==='pending' && selection.every(p=>p.status==='accepted') ?
       <p>Les deux corrections sont validées. <Link href="/history">Consulter l’historique</Link></p> : <p>Aucune proposition dans cette sélection.</p>)}
     {rows.map(p=><article tabIndex={-1} id={'proposition-'+p.key} key={p.key} aria-label={p.name+' · '+p.title}>
-      <div className="ds-origin">{p.kind==='merge' ? (p.separate?.length ? 'Séparation de fiches' : types.merge) : <>{p.kind==='archive' && p.image ? 'Photographie' : types[p.kind]} · {p.hasTarget ? <Link href={'/person/'+p.target}>{p.name}</Link> : p.name}</>}</div>
+      <div className="ds-origin">{p.kind==='merge' ? (p.separate?.length ? 'Séparation de fiches' : types.merge) : <>{p.kind==='archive' && p.civilEvent ? 'Acte · '+p.civilEvent : p.kind==='archive' && p.image ? 'Photographie' : types[p.kind]} · {p.hasTarget ? <Link href={'/person/'+p.target}>{p.name}</Link> : p.name}</>}</div>
       <h3>{p.title}</h3>
       {p.kind==='archive' && p.image && <ArchiveVisual title={p.title} image={p.image} url={p.refs[0][1]} credit={p.refs[0][0]} license={p.license}/>}
       {p.kind==='merge' && p.merge && tab!=='accepted' && tab!=='dismissed' && <div className="review-merge">

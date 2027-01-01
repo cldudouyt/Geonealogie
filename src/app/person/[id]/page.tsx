@@ -1,5 +1,6 @@
 import { notesFor } from '@/lib/gedcom/associations';
 import { unionColors, unionLabels, unionDetails, unionKind, unionPhrase } from '@/lib/unions';
+import { pendingCivilActs } from '@/lib/research-review';
 import ArchiveCard from '@/components/ArchiveCard';
 import { Suspense } from 'react';
 import { getSession } from '@/lib/session';
@@ -143,6 +144,7 @@ export default async function PersonPage({ params }: PersonPageProps) {
   const documents = await getDocumentsForPerson(id);
   const spouses = await getSpouses(id);
   const graph=await getStore();
+  const pendingActs = session && permits(session.role,'admin') ? pendingCivilActs(id,graph,overrides) : [];
   const mentions=notesFor(graph,id);
   const unionSources = spouses.flatMap(s => s.reference && s.person ? [{
     id: 'union-' + s.familyId,
@@ -631,6 +633,21 @@ export default async function PersonPage({ params }: PersonPageProps) {
           <><SourcesSection id={id} sources={[...unionSources, ...sources, ...mentions]} documents={documents} events={Array.from(new Set(timeline.map(e => [e.label, e.dateRaw].filter(Boolean).join(' · '))))} /></>
         ]} />
         </Suspense>
+
+        {pendingActs.length>0 && <section className="source-section" id="actes" aria-labelledby="titre-actes">
+          <h2 id="titre-actes">Actes d’état civil à vérifier</h2>
+          <p>Ces liens sont visibles par les administrateurs. Après validation, l’acte rejoint les sources de la fiche sans modifier les dates ni les liens de parenté.</p>
+          {pendingActs.map(act=><article key={act.key} className="source-item">
+            <h3>{act.title}</h3>
+            <p>{act.locator}</p>
+            <a href={act.refs[0][1]} target="_blank" rel="noreferrer">Ouvrir l’acte original ↗</a>
+            <Link href={'/decouvertes/validation?lot=eure#proposition-'+act.key}>Examiner la proposition</Link>
+            <details className="mt-3"><summary>Références et points à vérifier</summary>
+              <p>{act.caution}</p>
+              {act.refs.map(([label,url])=><p key={url}><a href={url} target="_blank" rel="noreferrer">{label} ↗</a></p>)}
+            </details>
+          </article>)}
+        </section>}
 
         {/* Photos & documents — toujours visible */}
         <DocumentsSection personId={id} initialDocs={documents} />
