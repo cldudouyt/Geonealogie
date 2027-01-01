@@ -85,7 +85,7 @@ const union = {
   caution:'Ce document ne crée aucune union. La table annuelle permet de retrouver le couple.',
   refs:[cresteyM,cresteySuite,cresteyTable,julesN,feliciteD],
 };
-const margin = 'Les marges des deux naissances mentionnent le mariage à Venon le 13 mai 1922. Le registre de mariage reste à consulter.';
+const margin = 'Les marges des deux naissances mentionnent le mariage à Venon le 13 mai 1922. L’acte n° 7 de Venon est proposé sur la fiche de Raymond.';
 export const branches: Proposal[] = [
   {key:'gabriel-fromage-naissance',...gabriel,...twinsInfo,kind:'archive',civilEvent:'Naissance',title:'Naissance de Gabriel Fromage · acte 17'},
   {key:'constant-fromage',...gabriel,...twinsInfo,kind:'sibling',given:'Constant',surname:'FROMAGE',sex:'M',birth:'9 FEB 1825',

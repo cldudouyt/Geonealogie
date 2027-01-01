@@ -30,7 +30,7 @@ test('Branches • original acts, INSEE evidence and family review',async t=>{
   const pending=async(id:string)=>pendingCivilActs(id,await getStore(),await loadOverrides());
   assert.equal((await pending('79')).length,2);
   assert.ok((await pending('79')).every(d=>d.batch==='branches'));
-  assert.equal((await pending('124')).length,1);
+  assert.equal((await pending('124')).filter(d=>d.batch==='branches').length,1);
   assert.equal((await pending('research-constant-fromage')).length,0);
   await assert.rejects(accept('constant-fromage-naissance'));
   await accept('constant-fromage');

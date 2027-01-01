@@ -56,6 +56,28 @@ function blocked(p: Proposal, g: Graph, state: Overrides): string {
   if (p.target==='research-desire-rouland' && person?.displayName==='Désiré Ovide ROULAND')
     return 'Cette fiche porte encore le prénom Désiré. Compare l’acte n° 15 de Calleville et le mariage à Brionne avant de rectifier le prénom en Arsène sur la fiche.';
   if (!person || person.displayName !== p.name) return 'La fiche a été renommée, supprimée ou fusionnée. Comparaison nécessaire.';
+  if (p.batch==='patrimoine') {
+    const born:Record<string,string[]> = {
+      '69':['7 FEB 1913'],'120':['25 AUG 1924'],'121':['2 APR 1925'],'124':['13 FEB 1897'],
+      '128':['13 DEC 1908'],'129':['27 OCT 1919'],'130':['11 MAR 1911'],'131':['16 DEC 1926'],
+      '132':['30 MAY 1913'],'133':['25 FEB 1929'],'142':['4 MAY 1923'],'148':['1891','11 FEB 1892'],
+      '317':['1909','3 FEB 1909'],'318':['6 JUN 1900','6 MAY 1906'],'425':['14 MAR 1889'],'733':['24 APR 1925'],
+      '825':['22 JAN 1916'],'910':['','2 NOV 1920'],
+    };
+    if (!born[p.target]?.includes(person.birthDateRaw || '')) return 'La naissance a changé. Vérifie l’identité avant de continuer.';
+    const died:Record<string,string[]> = {
+      '129':['7 OCT 1925'],'148':['8 DEC 1969'],'733':['','18 FEB 2022'],'910':['MAR 2006','31 MAR 2006'],
+    };
+    if (died[p.target] && !died[p.target].includes(person.deathDateRaw || '')) return 'La date de décès a changé. Compare les sources.';
+    const linked=(child:string,...parents:string[])=>parents.every(id=>g.childToParents.get(child)?.includes(id));
+    if ((['120','128','129','130','131','132','133'].includes(p.target) && !linked(p.target,'122','123')) ||
+        (['121','142'].includes(p.target) && !linked(p.target,'124','125')) ||
+        (p.target==='148' && !linked('148','134','135')) ||
+        (['317','318'].includes(p.target) && !linked(p.target,'218','312')) ||
+        (p.target==='124' && (!linked('124','138','139') || !linked('125','140','141') ||
+          !g.spouseRelations.get('124')?.some(r=>r.spouseId==='125'))))
+      return 'Les liens familiaux ont changé. Vérifie la correspondance avec le document.';
+  }
   if (p.batch==='branches' && !(p.kind==='archive' && p.indexEntry)) {
     const groups: [string,string[],string[]][] = [
       ['79',['86','87'],['79','research-constant-fromage']], ['73',['79','80'],['73','80']],
