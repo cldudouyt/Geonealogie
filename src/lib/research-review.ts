@@ -2,6 +2,7 @@ import { parentRepairs, parentIssue, applyParentEvidence } from './parent-repair
 import { repairs, mergeSnapshots, restoreFields } from './ancestry-repairs';
 import { getStore, clearStore, isPresumedAlive, type PersonRecord } from './gedcom-store';
 import { changeOverrides, loadOverrides, type Overrides, type SourceEvidence } from './overrides-store';
+import { deathIndex } from './research-insee';
 import { catalog, type Proposal } from './research-catalog';
 import { parseStrictFullDate } from './gedcom/date-normalizer';
 import { frenchDate, lifeLine, mergeIssue, mergeRecords } from './copies-merge';
@@ -55,6 +56,27 @@ function blocked(p: Proposal, g: Graph, state: Overrides): string {
   if (p.target==='research-desire-rouland' && person?.displayName==='Désiré Ovide ROULAND')
     return 'Cette fiche porte encore le prénom Désiré. Compare l’acte n° 15 de Calleville et le mariage à Brionne avant de rectifier le prénom en Arsène sur la fiche.';
   if (!person || person.displayName !== p.name) return 'La fiche a été renommée, supprimée ou fusionnée. Comparaison nécessaire.';
+  if (p.batch==='branches' && !(p.kind==='archive' && p.indexEntry)) {
+    const groups: [string,string[],string[]][] = [
+      ['79',['86','87'],['79','research-constant-fromage']], ['73',['79','80'],['73','80']],
+      ['124',['138','139'],['124']], ['125',['140','141'],['125','140','141','research-jules-crestey','research-felicite-pichon']],
+    ];
+    const linked=(child:string,parents:string[])=>parents.every(id=>g.childToParents.get(child)?.includes(id));
+    for (const [child,parents,targets] of groups) {
+      if (targets.includes(p.target) && !linked(child,parents)) return 'La filiation a changé. Comparer les fiches avec les actes.';
+    }
+    if (p.target.startsWith('research-') && (p.target==='research-constant-fromage'
+      ? !linked(p.target,['86','87']) : !linked('141',[p.target]))) return 'Vérifier le lien avec la famille avant de continuer.';
+    const born:Record<string,string[]> = {
+      '73':['30 AUG 1855'],'79':['9 FEB 1825'],'80':['6 APR 1832'],'124':['13 FEB 1897'],'125':['2 MAY 1902'],
+      '140':['','9 FEB 1874'],'141':['','16 DEC 1872'],'research-constant-fromage':['9 FEB 1825'],
+      'research-jules-crestey':['','4 JUL 1841'],'research-felicite-pichon':['','14 JUN 1833'],
+    };
+    if (born[p.target] && !born[p.target].includes(person.birthDateRaw || '')) return 'La naissance a changé. Vérifier l’identité.';
+    if ((p.target==='79' && person.deathDateRaw!=='9 JAN 1884') ||
+        (p.target==='research-felicite-pichon' && person.deathDateRaw && person.deathDateRaw!=='5 MAR 1897'))
+      return 'La date de décès a changé. Comparer les actes.';
+  }
   if (p.batch==='eure') {
     const dates: Record<string,string[]> = {
       '122':['4 NOV 1883'], '123':['6 MAY 1889','14 MAY 1889'], '126':['1849','20 DEC 1849'], '127':['1857','16 FEB 1857'],
@@ -151,7 +173,7 @@ export function pendingCivilActs(id:string, g:Graph, state:Overrides) {
   return catalog.flatMap(p=>{
     if (p.target!==id || p.kind!=='archive' || !p.civilEvent || p.hold ||
         state.researchDecisions?.[p.key] || blocked(p,g,state)) return [];
-    return [{key:p.key,title:p.title,locator:p.locator,refs:p.refs,caution:p.caution}];
+    return [{key:p.key,batch:p.batch,title:p.title,locator:p.locator,refs:p.refs,caution:p.caution}];
   });
 }
 
@@ -226,12 +248,20 @@ function familyCoverage(g: Graph) {
   }
   return report;
 }
+function indexProposals(g:Graph) {
+  return Array.from(g.persons.values()).flatMap(deathIndex);
+}
 export async function researchQueue() {
   const state = await loadOverrides();
   const g = await getStore();
   const active = repairs.filter(p=>state.researchDecisions?.[p.key] || Object.entries(state.mergedPersons ?? {})
     .some(([id,to])=>bare(id)===p.separate![0][0][0] && bare(to)===p.target));
-  return { coverage:familyCoverage(g), revision:state.revision ?? 0, items:[...active,...parentRepairs(state),...catalog].map(p=>preview(p,g,state)) };
+  const items = [...active,...parentRepairs(state),...catalog,...indexProposals(g)].map(p=>preview(p,g,state));
+  const people = Array.from(g.persons.values(),p=>({
+    id:p.id, name:p.displayName, birth:p.birthDateRaw?display(p.birthDateRaw):'', death:p.deathDateRaw?display(p.deathDateRaw):'',
+    born:p.birthPlace, died:p.deathPlace,
+  }));
+  return { coverage:familyCoverage(g), revision:state.revision ?? 0, items, people };
 }
 export type Queue = Awaited<ReturnType<typeof researchQueue>>;
 export type Decision = 'accept' | 'dismiss' | 'reopen';
@@ -284,9 +314,9 @@ function applyMerge(p: MergeProposal, g: Graph, state: Overrides) {
 }
 
 export async function decide(key:string, action:Decision, revision:number, actor:string, evidence?:string) {
-  const p = [...repairs,...parentRepairs(await loadOverrides()),...catalog].find(q=>q.key===key);
-  if (!p || !['accept','dismiss','reopen'].includes(action)) throw new ReviewConflict('Proposition invalide.');
   const g = await getStore();
+  const p = [...repairs,...parentRepairs(await loadOverrides()),...catalog,...indexProposals(g)].find(q=>q.key===key);
+  if (!p || !['accept','dismiss','reopen'].includes(action)) throw new ReviewConflict('Proposition invalide.');
   const ids = p.kind==='merge' && action==='accept' ?
     [...new Set([...(key==='parents-charlotte'?['794']:[]),...p.groups.flatMap(({keep,drop})=>[keep[0],...drop.map(([id])=>id)]), ...(p.unlink ?? []).flatMap(([[child],[parent]])=>[child,parent]), ...(p.separate ?? []).flatMap(([[id],[keeper]])=>[id,keeper])])] :
     [p.target];

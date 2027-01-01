@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { reviewProposal } from './actions';
 import type { Queue, Decision } from '@/lib/research-review';
@@ -9,6 +9,7 @@ import ArchiveVisual from '@/components/ArchiveVisual';
 const tabs = {pending:'À valider',blocked:'En attente',accepted:'Validées',dismissed:'Écartées'};
 const searchable = (s:string) => s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const batches = [
+  {id:'branches', title:'Actes et références de décès'},
   {id:'eure', title:'Familles de l’Eure'},
   {id:'registres', title:'De Remiremont à Strasbourg'},
   {id:'copies', title:'Copies de fiches · fusions à valider'},
@@ -20,7 +21,7 @@ const batches = [
 ];
 const types = {place:'Lieu',sibling:'Fratrie',parent:'Filiation',date:'Date',archive:'Document',merge:'Fusion'};
 export default function QueueView(initial:Queue) {
-  const [{items,revision,coverage},setQueue] = useState(initial);
+  const [{items,revision,coverage,people},setQueue] = useState(initial);
   const params=useSearchParams();
   const [tab,setTab] = useState<keyof typeof tabs>(params.get('etat')==='attente'?'blocked':'pending');
   const [evidence,setEvidence]=useState<Record<string,string>>({});
@@ -38,7 +39,9 @@ export default function QueueView(initial:Queue) {
   const selection = lot==='erreurs' ? checks.flatMap(key=>items.filter(p=>p.key===key)) : lot==='rita' ? items.filter(p=>p.key==='rita') : priority ? ['copies-gros','copies-ramon'].flatMap(key=>items.filter(p=>p.key===key)) : batch ? items.filter(p=>p.batch===batch.id) : items;
   const terms=searchable(query).split(' ').filter(Boolean);
   const matches=selection.filter(p=>{
-    if (kind==='civil' ? p.kind!=='archive' || !p.civilEvent : kind && p.kind!==kind) return false;
+    if (kind==='insee') {
+      if (p.kind!=='archive' || !p.indexEntry) return false;
+    } else if (kind==='civil' ? p.kind!=='archive' || !p.civilEvent : kind && p.kind!==kind) return false;
     if (!terms.length) return true;
     const words=searchable([p.title,p.name,p.locator,p.detail,p.current,...p.refs.map(([label])=>label)].join(' '));
     return terms.every(t=>words.includes(t));
@@ -55,7 +58,7 @@ export default function QueueView(initial:Queue) {
     window.history.replaceState(null,'',url);
   }
   const prerequisites = (target:string) => target.startsWith('research-') ?
-    items.find(item=>item.key===target.slice(9) && item.kind==='parent' && item.status==='pending') : undefined;
+    items.find(item=>item.key===target.slice(9) && (item.kind==='parent' || item.kind==='sibling') && item.status==='pending') : undefined;
   function seePending(target:string) {
     clearFilters();changeTab('pending');
     const before=prerequisites(target);
@@ -84,6 +87,14 @@ export default function QueueView(initial:Queue) {
     <h1>{batch?.title ?? 'Propositions'}</h1>
     {batch ? <Link className="review-back" href="/decouvertes/validation">Toutes les propositions →</Link> :
       <p>Compare les sources avant d’ajouter une personne, une date, un lieu ou un document à l’arbre.</p>}
+    {!batch && <Link className="register-promo" href="/decouvertes/validation?lot=branches">
+      <span><small>Toutes les branches</small><strong>Actes et références de décès</strong>
+        Registres et fichier Insee · {items.filter(p=>p.batch==='branches' && p.status==='pending').length} à valider</span>
+      <span aria-hidden="true">→</span></Link>}
+    {lot==='branches' && <>
+      <p>Les actes ouvrent une page de registre. Les références Insee indiquent où demander une copie. Les ajouter à une fiche ne change ni les dates ni les filiations.</p>
+      <ActDirectory items={items} people={people}/>
+    </>}
     {!batch && <Link className="register-promo" href="/decouvertes/validation?lot=eure">
       <span><small>Archives départementales · Actes numérisés</small><strong>Familles de l’Eure</strong>
         Houdet, Gaillard, Rouland et Lédos · {items.filter(p=>p.batch==='eure' && p.status==='pending').length} à valider</span>
@@ -138,7 +149,7 @@ export default function QueueView(initial:Queue) {
         <input type="search" aria-label="Rechercher dans les propositions" placeholder="Nom, lieu ou cote d’archives" value={query} disabled={busy}
           onChange={e=>{setQuery(e.target.value);setConfirmation('');setBlockFilter('all')}}/>
         <select aria-label="Type de proposition" value={kind} disabled={busy} onChange={e=>{setKind(e.target.value);setBlockFilter('all');setConfirmation('')}}>
-          <option value="">Tous les types</option><option value="parent">Filiations</option><option value="sibling">Frères et sœurs</option><option value="date">Dates</option><option value="place">Lieux de naissance</option><option value="civil">Actes d’état civil</option><option value="archive">Documents et images</option><option value="merge">Copies de fiches</option>
+          <option value="">Tous les types</option><option value="parent">Filiations</option><option value="sibling">Frères et sœurs</option><option value="date">Dates</option><option value="place">Lieux de naissance</option><option value="civil">Actes d’état civil</option><option value="insee">Références Insee</option><option value="archive">Documents et images</option><option value="merge">Copies de fiches</option>
         </select>
       </div>
       <nav aria-label="État des propositions">
@@ -162,7 +173,7 @@ export default function QueueView(initial:Queue) {
       !rows.length && (priority && tab==='pending' && selection.every(p=>p.status==='accepted') ?
       <p>Les deux corrections sont validées. <Link href="/history">Consulter l’historique</Link></p> : <p>Aucune proposition dans cette sélection.</p>)}
     {rows.map(p=><article tabIndex={-1} id={'proposition-'+p.key} key={p.key} aria-label={p.name+' · '+p.title}>
-      <div className="ds-origin">{p.kind==='merge' ? (p.separate?.length ? 'Séparation de fiches' : types.merge) : <>{p.kind==='archive' && p.civilEvent ? 'Acte · '+p.civilEvent : p.kind==='archive' && p.image ? 'Photographie' : types[p.kind]} · {p.hasTarget ? <Link href={'/person/'+p.target}>{p.name}</Link> : p.name}</>}</div>
+      <div className="ds-origin">{p.kind==='merge' ? (p.separate?.length ? 'Séparation de fiches' : types.merge) : <>{p.kind==='archive' && p.indexEntry ? 'Référence Insee' : p.kind==='archive' && p.civilEvent ? 'Acte · '+p.civilEvent : p.kind==='archive' && p.image ? 'Photographie' : types[p.kind]} · {p.hasTarget ? <Link href={'/person/'+p.target}>{p.name}</Link> : p.name}</>}</div>
       <h3>{p.title}</h3>
       {p.kind==='archive' && p.image && <ArchiveVisual title={p.title} image={p.image} url={p.refs[0][1]} credit={p.refs[0][0]} license={p.license}/>}
       {p.kind==='merge' && p.merge && tab!=='accepted' && tab!=='dismissed' && <div className="review-merge">
@@ -181,7 +192,7 @@ export default function QueueView(initial:Queue) {
         {(tab==='pending'||p.canDocument) && <><br/>Créer une fiche et la relier à ces deux parents. Les sources seront ajoutées aux quatre fiches.</>}</p>}
       {(tab==='pending'||p.canDocument) && p.kind!=='sibling' && p.kind!=='merge' && <p className="review-change">{p.kind==='parent' ?
         <>Parents actuels · {p.current}<br/>{p.existing?'Relier la fiche existante':'Créer et relier une fiche avec cette identité'}. Aucune union ajoutée.</> :
-        p.kind==='place' ? 'Lieu de naissance actuel · '+p.current : p.kind==='date' ? 'Date avant modification · '+p.current : p.image ? 'Afficher cette image depuis Wikimedia sur la fiche et dans l’album.' : 'Ajouter le lien au document sur la fiche.'}</p>}
+        p.kind==='place' ? 'Lieu de naissance actuel · '+p.current : p.kind==='date' ? 'Date avant modification · '+p.current : p.indexEntry ? 'Ajouter la référence de l’index aux sources de la fiche.' : p.image ? 'Afficher cette image depuis Wikimedia sur la fiche et dans l’album.' : 'Ajouter le lien au document sur la fiche.'}</p>}
       {p.locator && <p className="review-locator"><strong>Repère documentaire</strong>{p.locator}</p>}
       <p>{p.detail}</p><p className="ds-warning">{p.caution}</p>
       <div className="ds-links">{p.refs.map(([label,href])=><a target="_blank" rel="noreferrer" key={href} href={href}>{label} ↗</a>)}</div>
@@ -220,4 +231,55 @@ export default function QueueView(initial:Queue) {
     </article>)}
     {error && <div role="alert" className="review-result ds-warning">{error} <button onClick={()=>window.location.reload()}>Recharger</button></div>}
   </main>;
+}
+
+function ActDirectory({people,items}:Pick<Queue,'people'|'items'>) {
+  const [query,setQuery]=useState('');
+  const [scope,setScope]=useState('');
+  const [limit,setLimit]=useState(12);
+  const documents=useMemo(()=>{
+    const map=new Map<string,Queue['items']>();
+    for(const p of items) {
+      if(p.kind!=='archive' || !(p.indexEntry || p.civilEvent) || p.status==='dismissed') continue;
+      const list=map.get(p.target) ?? [];
+      list.push(p);
+      map.set(p.target,list);
+    }
+    return map;
+  },[items]);
+  const terms=searchable(query).split(' ').filter(Boolean);
+  const rows=people.filter(p=>{
+    const docs=documents.get(p.id) ?? [];
+    const has=(event:string)=>docs.some(d=>d.kind==='archive' && d.civilEvent===event);
+    if(scope==='birth' && has('Naissance')) return false;
+    if(scope==='death' && (!p.death || has('Décès'))) return false;
+    if(scope==='any' && !docs.length) return false;
+    if(scope==='unknown' && (p.birth || p.death)) return false;
+    const label=searchable([p.name,p.born,p.birth,p.died,p.death].join(' '));
+    return terms.every(t=>label.includes(t));
+  });
+  return <details className="register-notes">
+    <summary>Suivi des actes · {people.length} fiches</summary>
+    <p>Ce suivi recense les propositions de registres et de l’Insee, y compris celles déjà validées. Les documents ajoutés manuellement sont à consulter sur la fiche.</p>
+    <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+      <input type="search" aria-label="Chercher une fiche" placeholder="Nom, commune ou année" style={{padding:8,maxWidth:'100%'}}
+        value={query} onChange={e=>{setQuery(e.target.value);setLimit(12)}}/>
+      <select aria-label="Filtrer les fiches par acte" value={scope} style={{padding:8,maxWidth:'100%'}} onChange={e=>{setScope(e.target.value);setLimit(12)}}>
+        <option value="">Toutes les fiches</option>
+        <option value="any">Avec acte ou référence</option>
+        <option value="birth">Naissance à rechercher</option>
+        <option value="death">Décès daté, acte à rechercher</option>
+        <option value="unknown">Sans date de naissance ni de décès</option>
+      </select>
+    </div>
+    <p aria-live="polite">{rows.length} fiche{rows.length===1?'':'s'}</p>
+    <ul>{rows.slice(0,limit).map(p=><li key={p.id} style={{marginBottom:12,overflowWrap:'anywhere'}}>
+      <Link href={'/person/'+p.id}><strong>{p.name}</strong> ↗</Link>
+      <div>{[[p.birth,p.born].filter(Boolean).join(' · ') || 'Naissance à préciser',[p.death,p.died].filter(Boolean).join(' · ')].filter(Boolean).join(' — ')}</div>
+      {(documents.get(p.id)??[]).map(d=>d.kind==='archive' &&
+        <div key={d.key}>{d.status==='accepted' ? <Link href={'/person/'+p.id}>{d.title} · Validée</Link> :
+          <a href={'/decouvertes/validation?lot='+d.batch+(d.status==='blocked'?'&etat=attente':'')+'#proposition-'+d.key}>{d.title} · {tabs[d.status as keyof typeof tabs]} →</a>}</div>)}
+    </li>)}</ul>
+    {rows.length>limit && <button type="button" onClick={()=>setLimit(n=>n+20)}>Afficher la suite</button>}
+  </details>;
 }

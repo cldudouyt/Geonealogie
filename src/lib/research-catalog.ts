@@ -1,3 +1,4 @@
+import { branches } from './research-branches';
 import { eure } from './research-eure';
 import { registers } from './research-registers';
 import { fratriesResearch } from './research-fratries';
@@ -18,7 +19,7 @@ type Sibling = {
 };
 type DateChange = { kind: 'date'; field: 'birthDateRaw' | 'deathDateRaw'; from: string; to: string };
 type PlaceChange = { kind: 'place'; from: string; fromFull: string; to: string; toFull: string };
-type Archive = { kind: 'archive'; civilEvent?: 'Naissance' | 'Décès' | 'Mariage'; title: string; image?: string; license?: string };
+type Archive = { kind: 'archive'; indexEntry?: boolean; civilEvent?: 'Naissance' | 'Décès' | 'Mariage'; title: string; image?: string; license?: string };
 type Merge = { kind: 'merge'; title: string; groups: CopyGroup[]; unlink?: CopyUnlink[]; separate?: CopySeparate[]; after?: string };
 export type Proposal = {
   key: string; batch?: string; target: string; name: string; hold?: string; locator?: string; detail: string; caution: string; refs: Ref[];
@@ -58,6 +59,7 @@ const copies: Proposal[] = copiesResearch.map(({ groups, unlink, separate, after
 });
 
 export const catalog: Proposal[] = [
+  ...branches.map(p=>({...p, batch:'branches'})),
   ...eure.map(p=>({...p, batch:'eure'})),
   ...registers.map(p=>({...p, batch:'registres'})),
   ...copies,
