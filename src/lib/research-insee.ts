@@ -77,7 +77,23 @@ const rows: Row[] = [
   [["254218525392df8ac91eb5ef85a5c899"], "2025", "12 JAN 1949", "Brive-la-Gaillarde", "22 MAR 2025", "Limoges", "87085", "700", "", true],
   [["4558379303c28e86afb0cb0c4d55f60c"], "2025", "8 MAR 1954", "Paris 16e", "4 AUG 2025", "Allan", "26005", "24", "", true],
 ];
-const byIdentity = new Map(rows.flatMap(row=>row[0].map(key=>[key,row] as const)));
+const additional: Row[] = [
+  [["65953f8bdb4549e3e389116f12bee24a"], "1981", "25 JAN 1898", "Paris 10e", "3 SEP 1981", "Paris 15e", "75115", "2131", "Le fichier porte le seul nom Lajeunesse. Vérifier la filiation et le changement de nom.", true],
+  [["31e09c61c666c150c3e6aa2bd1c3d411"], "1982", "2 FEB 1910", "Mont-de-Marsan", "30 OCT 1982", "Bordeaux", "33063", "1130/4", "Le relevé donne Andrea. Une homonyme née le même jour à Sauviac a été écartée. Comparer avec le mariage du 23 janvier 1932 à Bordeaux.", true],
+  [["296d335e922f0af08c92c64ae2562d11"], "1994", "22 JUL 1921", "Brive-la-Gaillarde", "27 JAN 1994", "Brive-la-Gaillarde", "19031", "98", "Le mois et l’année concordent. Vérifier le conjoint sur la copie intégrale.", true],
+  [["1de606abf97564a45116c023ecfb5045"], "1996", "25 DEC 1903", "Barcelone", "31 JAN 1996", "Issy-les-Moulineaux", "92040", "68", "Les deux prénoms et le double nom correspondent. La fiche ne donne aucune date. Comparer les noms des parents.", true],
+  [["5456c51f7de5a3fe5e01fbeaa32c8f10"], "1998", "25 OCT 1914", "Pau", "18 JUN 1998", "Brésil", "99416", "", "Le fichier confirme les deux dates et le pays du décès. Ni la commune ni le numéro d’acte ne figurent dans ce relevé.", false],
+  [["d146c8c014e2f84376ad125f4562774e"], "2000", "9 APR 1900", "Paris 4e", "3 FEB 2000", "Paris 5e", "75105", "88", "Le relevé donne Simonne avec deux n et le 3 février. La fiche porte le 4. Vérifier la copie et le doublon possible avant toute correction.", true],
+  [["162c6fbfa955b815c14e1bb16cc3faf6"], "2001", "19 APR 1937", "Paris 14e", "23 SEP 2001", "Puteaux", "92062", "255", "Seule l’année de naissance est connue. Comparer les noms des parents sur l’acte.", true],
+  [["dfa1f8d236fd002526cd6d98bcb47c84"], "2001", "14 JAN 1903", "Paris 10e", "17 AUG 2001", "Draguignan", "83050", "416", "Le relevé donne un second prénom, Daniel. Les deux années concordent. Vérifier les parents.", true],
+  [["78f4400dd442c25b7da3b27c757e7afe"], "2004", "30 APR 1918", "Dammarie-les-Lys", "19 JAN 2004", "Neuilly-sur-Seine", "92051", "64", "Les prénoms supplémentaires sont Ernest Albert. Rechercher une mention de mariage pour distinguer les homonymes.", true],
+  [["dce3f16ac9e195ac8c32dfe09ee20033"], "2006", "5 MAR 1898", "Paris 10e", "22 MAR 2006", "Grasse", "06069", "216", "Vérifier sur l’acte que Suzanne correspond au prénom usuel Suzy et comparer les parents.", true],
+  [["66270dcfc8b20f32e4d881566360cd1f"], "2012", "30 MAY 1910", "Paris 10e", "12 MAR 2012", "Saint-Germain-en-Laye", "78551", "127", "Même jour de naissance, mais Weil avec un seul l. Vérifier la filiation avant de retenir cette variante.", true],
+  [["40ea66c111109fe5969c8261f180384a"], "2021", "21 JUN 1934", "Paris 16e", "31 JAN 2021", "Paris 12e", "75112", "160", "Le mois et l’année concordent. Le relevé donne aussi le prénom Philippe. Comparer les parents.", true],
+  [["ae77328d502a9f646c59003702170244"], "2023", "6 NOV 1921", "Paris 17e", "15 MAR 2023", "Paris 13e", "75113", "559", "Le second prénom du relevé est Françoise. Rechercher la mention du conjoint pour confirmer l’identité.", true],
+  [["4a19efbb069f9690276b7db7a0560f32"], "2026-t1", "28 MAR 1967", "Levallois-Perret", "25 FEB 2026", "Le Kremlin-Bicêtre", "94043", "170", "La date de naissance concorde. Vérification familiale indispensable avant tout rattachement.", true],
+];
+const byIdentity = new Map([...rows,...additional].flatMap(row=>row[0].map(key=>[key,row] as const)));
 const full = (raw:string) => new Date(parseStrictFullDate(raw)!.iso)
   .toLocaleDateString('fr-FR',{dateStyle:'long',timeZone:'UTC'});
 
@@ -86,13 +102,13 @@ export function deathIndex(person:PersonRecord):Proposal[] {
   const row=byIdentity.get(identity);
   if (!row) return [];
   const [,file,birth,town,death,commune,code,number,check,review]=row;
-  const locator='Insee · deces-'+file+'.txt · '+commune+' ('+code+'), acte n° '+number;
+  const locator='Insee · deces-'+file+'.txt · '+commune+' ('+code+')'+(number?', acte n° '+number:'');
   return [{
-    key:'insee-'+file+'-'+code+'-'+number.replaceAll('/','-')+'-'+person.id,
-    batch:'branches', target:person.id, name:person.displayName, kind:'archive', indexEntry:true,
+    key:'insee-'+file+'-'+code+'-'+(number || 'sans-numero').replaceAll('/','-')+'-'+person.id,
+    batch:additional.includes(row)?'familles':'branches', target:person.id, name:person.displayName, kind:'archive', indexEntry:true,
     title:'Référence de décès · '+commune+' · '+full(death), locator,
     detail:'Le fichier des personnes décédées indique une naissance le '+full(birth)+' à '+town+
-      ' et un décès le '+full(death)+' à '+commune+'.',
+      ' et un décès le '+full(death)+(commune==='Brésil'?' au ':' à ')+commune+'.',
     caution:[check,'Cet index permet de demander une copie. Son ajout ne modifie aucune date ni filiation.'].filter(Boolean).join(' '),
     ...(review?{hold:'Identité ou événement à confirmer. Indique une seconde source qui relie ce relevé à la bonne personne.'}:{}),
     refs:[[locator+' · consulter le catalogue des fichiers','https://www.data.gouv.fr/datasets/fichier-des-personnes-decedees']],

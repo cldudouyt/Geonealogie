@@ -9,6 +9,7 @@ import ArchiveVisual from '@/components/ArchiveVisual';
 const tabs = {pending:'À valider',blocked:'En attente',accepted:'Validées',dismissed:'Écartées'};
 const searchable = (s:string) => s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const batches = [
+  {id:'familles', title:'Recherche sur tout l’arbre'},
   {id:'patrimoine', title:'Photos, biographies et actes'},
   {id:'branches', title:'Actes et références de décès'},
   {id:'eure', title:'Familles de l’Eure'},
@@ -90,6 +91,15 @@ export default function QueueView(initial:Queue) {
     <h1>{batch?.title ?? 'Propositions'}</h1>
     {batch ? <Link className="review-back" href="/decouvertes/validation">Toutes les propositions →</Link> :
       <p>Compare les sources avant d’ajouter une personne, une date, un lieu ou un document à l’arbre.</p>}
+    {!batch && <Link className="register-promo" href="/decouvertes/validation?lot=familles">
+      <span><small>Toutes les branches</small><strong>Recherche sur tout l’arbre</strong>
+        <span>{people.length} fiches · {items.filter(p=>p.batch==='familles' && p.status==='pending').length} propositions à valider · {items.filter(p=>p.batch==='familles' && p.status==='blocked').length} en attente</span></span><span aria-hidden="true">→</span>
+    </Link>}
+    {lot==='familles' && <>
+      <p>Les 836 fiches de l’export ont été comparées localement aux <a href="https://www.data.gouv.fr/datasets/fichier-des-personnes-decedees" target="_blank" rel="noreferrer">61 fichiers de décès de l’Insee</a> de 1970 à novembre 2026 et aux <a href="https://www.data.gouv.fr/datasets/dossiers-individuels-de-la-legion-dhonneur-conserves-aux-archives-nationales-base-leonore" target="_blank" rel="noreferrer">381 156 notices Léonore</a>. Les actes de l’Eure ont fait l’objet de recherches ciblées dans les registres.</p>
+      <p>Ce lot concerne {new Set(selection.map(p=>p.target)).size} fiches. Chaque document, date ou lieu se valide séparément. Consulte « En attente » pour les identités à confirmer et les photos du général Bosquet.</p>
+      <ActDirectory items={items} people={people} allSources/>
+    </>}
     {!batch && <Link className="register-promo" href="/decouvertes/validation?lot=patrimoine">
       <span><small>Archives familiales</small><strong>Photos, biographies et actes</strong>
         <span>{items.filter(p=>p.batch==='patrimoine' && p.status==='pending').length} à valider · {items.filter(p=>p.batch==='patrimoine' && p.status==='blocked').length} en attente</span></span><span aria-hidden="true">→</span>
@@ -241,20 +251,21 @@ export default function QueueView(initial:Queue) {
   </main>;
 }
 
-function ActDirectory({people,items}:Pick<Queue,'people'|'items'>) {
+function ActDirectory({people,items,allSources=false}:Pick<Queue,'people'|'items'> & {allSources?:boolean}) {
   const [query,setQuery]=useState('');
   const [scope,setScope]=useState('');
   const [limit,setLimit]=useState(12);
   const documents=useMemo(()=>{
     const map=new Map<string,Queue['items']>();
     for(const p of items) {
-      if(p.kind!=='archive' || !(p.indexEntry || p.civilEvent) || p.status==='dismissed') continue;
+      if(p.status==='dismissed' || p.kind==='merge') continue;
+      if(!allSources && (p.kind!=='archive' || !(p.indexEntry || p.civilEvent))) continue;
       const list=map.get(p.target) ?? [];
       list.push(p);
       map.set(p.target,list);
     }
     return map;
-  },[items]);
+  },[items,allSources]);
   const terms=searchable(query).split(' ').filter(Boolean);
   const rows=people.filter(p=>{
     const docs=documents.get(p.id) ?? [];
@@ -262,19 +273,28 @@ function ActDirectory({people,items}:Pick<Queue,'people'|'items'>) {
     if(scope==='birth' && has('Naissance')) return false;
     if(scope==='death' && (!p.death || has('Décès'))) return false;
     if(scope==='any' && !docs.length) return false;
+    if(scope==='batch' && !docs.some(d=>d.batch==='familles')) return false;
+    if(scope==='missing' && docs.some(d=>d.batch==='familles')) return false;
+    if(scope==='none' && docs.length) return false;
     if(scope==='unknown' && (p.birth || p.death)) return false;
-    const label=searchable([p.name,p.born,p.birth,p.died,p.death].join(' '));
+    const label=searchable([p.name,p.born,p.birth,p.died,p.death,allSources?p.id:''].join(' '));
     return terms.every(t=>label.includes(t));
   });
   return <details className="register-notes">
-    <summary>Suivi des actes · {people.length} fiches</summary>
-    <p>Ce suivi recense les propositions de registres et de l’Insee, y compris celles déjà validées. Les documents ajoutés manuellement sont à consulter sur la fiche.</p>
+    <summary>{allSources?'Suivi des recherches':'Suivi des actes'} · {people.length} fiches</summary>
+    {allSources ? <p>Ce suivi reprend toutes les fiches actuelles et leurs propositions, hors fusions et pistes écartées. Les documents ajoutés manuellement restent sur chaque fiche. Sans résultat, commence par les actes des proches. L’absence de date de décès peut aussi concerner une personne en vie.</p> :
+      <p>Ce suivi recense les propositions de registres et de l’Insee, y compris celles déjà validées. Les documents ajoutés manuellement sont à consulter sur la fiche.</p>}
     <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
       <input type="search" aria-label="Chercher une fiche" placeholder="Nom, commune ou année" style={{padding:8,maxWidth:'100%'}}
         value={query} onChange={e=>{setQuery(e.target.value);setLimit(12)}}/>
-      <select aria-label="Filtrer les fiches par acte" value={scope} style={{padding:8,maxWidth:'100%'}} onChange={e=>{setScope(e.target.value);setLimit(12)}}>
+      <select aria-label={allSources?'Filtrer les fiches par résultat':'Filtrer les fiches par acte'} value={scope} style={{padding:8,maxWidth:'100%'}} onChange={e=>{setScope(e.target.value);setLimit(12)}}>
         <option value="">Toutes les fiches</option>
-        <option value="any">Avec acte ou référence</option>
+        {allSources && <>
+          <option value="batch">Avec piste dans ce lot</option>
+          <option value="missing">Sans piste dans ce lot</option>
+          <option value="none">Sans proposition, tous lots</option>
+        </>}
+        <option value="any">{allSources?'Avec proposition, tous lots':'Avec acte ou référence'}</option>
         <option value="birth">Naissance à rechercher</option>
         <option value="death">Décès daté, acte à rechercher</option>
         <option value="unknown">Sans date de naissance ni de décès</option>
@@ -284,9 +304,14 @@ function ActDirectory({people,items}:Pick<Queue,'people'|'items'>) {
     <ul>{rows.slice(0,limit).map(p=><li key={p.id} style={{marginBottom:12,overflowWrap:'anywhere'}}>
       <Link href={'/person/'+p.id}><strong>{p.name}</strong> ↗</Link>
       <div>{[[p.birth,p.born].filter(Boolean).join(' · ') || 'Naissance à préciser',[p.death,p.died].filter(Boolean).join(' · ')].filter(Boolean).join(' — ')}</div>
-      {(documents.get(p.id)??[]).map(d=>d.kind==='archive' &&
+      {allSources && !documents.get(p.id)?.some(d=>d.batch==='familles') &&
+        <div>Sans piste dans ce lot · {p.relative ?
+          <Link href={'/person/'+p.relative.id}>{p.relative.label} · {p.relative.name} ↗</Link> :
+          p.born && p.birth ? 'Consulter les tables décennales de '+p.born :
+          p.died && p.death ? 'Rechercher le décès à '+p.died : 'Rechercher une commune ou une date dans les documents familiaux.'}</div>}
+      {(documents.get(p.id)??[]).map(d=>
         <div key={d.key}>{d.status==='accepted' ? <Link href={'/person/'+p.id}>{d.title} · Validée</Link> :
-          <a href={'/decouvertes/validation?lot='+d.batch+(d.status==='blocked'?'&etat=attente':'')+'#proposition-'+d.key}>{d.title} · {tabs[d.status as keyof typeof tabs]} →</a>}</div>)}
+          <a href={'/decouvertes/validation?'+[d.batch?'lot='+d.batch:'',d.status==='blocked'?'etat=attente':''].filter(Boolean).join('&')+'#proposition-'+d.key}>{d.title} · {tabs[d.status as keyof typeof tabs]} →</a>}</div>)}
     </li>)}</ul>
     {rows.length>limit && <button type="button" onClick={()=>setLimit(n=>n+20)}>Afficher la suite</button>}
   </details>;

@@ -1,3 +1,4 @@
+import { familyResearch } from './research-family';
 import { heritage } from './research-heritage';
 import { branches } from './research-branches';
 import { eure } from './research-eure';
@@ -60,6 +61,7 @@ const copies: Proposal[] = copiesResearch.map(({ groups, unlink, separate, after
 });
 
 export const catalog: Proposal[] = [
+  ...familyResearch.map(p=>({...p, batch:'familles'})),
   ...heritage.map(p=>({...p, batch:'patrimoine'})),
   ...branches.map(p=>({...p, batch:'branches'})),
   ...eure.map(p=>({...p, batch:'eure'})),

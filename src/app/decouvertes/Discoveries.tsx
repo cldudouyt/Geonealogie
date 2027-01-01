@@ -99,6 +99,10 @@ export default function Discoveries({start,whole,counts,entries,web}:Props) {
       <h1>Découvertes</h1>
       {isAdmin && <Link className="ds-proposals" href="/decouvertes/validation">Propositions <span aria-hidden="true">→</span></Link>}
     </div>
+    {isAdmin && <Link className="register-promo" href="/decouvertes/validation?lot=familles">
+      <span><small>Propositions</small><strong>Recherche sur tout l’arbre</strong>
+        Suivre chaque fiche, consulter les documents et vérifier les nouvelles pistes</span><span aria-hidden="true">→</span>
+    </Link>}
     {isAdmin && <Link className="register-promo" href="/decouvertes/validation?lot=patrimoine">
       <span><small>Archives familiales</small><strong>Photos, biographies et actes</strong>
         Parcourir les portraits de famille et les registres de l’Eure</span><span aria-hidden="true">→</span>
