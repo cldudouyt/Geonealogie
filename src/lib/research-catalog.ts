@@ -18,7 +18,7 @@ type Sibling = {
 };
 type DateChange = { kind: 'date'; field: 'birthDateRaw' | 'deathDateRaw'; from: string; to: string };
 type PlaceChange = { kind: 'place'; from: string; fromFull: string; to: string; toFull: string };
-type Archive = { kind: 'archive'; title: string; image?: string; license?: string };
+type Archive = { kind: 'archive'; civilEvent?: 'Naissance' | 'Décès' | 'Mariage'; title: string; image?: string; license?: string };
 type Merge = { kind: 'merge'; title: string; groups: CopyGroup[]; unlink?: CopyUnlink[]; separate?: CopySeparate[]; after?: string };
 export type Proposal = {
   key: string; batch?: string; target: string; name: string; hold?: string; locator?: string; detail: string; caution: string; refs: Ref[];
