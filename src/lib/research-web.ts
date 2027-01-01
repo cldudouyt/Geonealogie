@@ -1,3 +1,4 @@
+import { convoi, memoire, officiel, remiremont } from './research-registers';
 import type { Proposal } from './research-catalog';
 
 type Ref = Proposal['refs'][number];
@@ -77,9 +78,9 @@ export const webResearch: Proposal[] = [
     caution: 'La notice ne cite ni son épouse Emma Lucie Nathan ni ses parents, et ni le jour de naissance ni le lieu de décès ne figurent dans l’extrait relevé. Notice d’art : aucune date n’est modifiée.',
     refs: [page('Musée d’Orsay · Ernest Edouard Martens', 'https://www.musee-orsay.fr/en/ressources/artists-personalities-catalog/ernest-edouard-martens-17776')] },
   { key: 'kinsbourg-1942', target: '864', name: 'Roger KINZSBOURG', kind: 'date', field: 'deathDateRaw', from: 'JUL 1942', to: '28 JUL 1942',
-    detail: 'Le dossier « Kinsbourg, Roger, Alexandre » du Service historique de la Défense donne la naissance le 22 août 1890 à Remiremont, comme la fiche, et le décès le 28 juillet 1942.',
-    caution: 'Source unique, inventaire administratif. Le lieu du décès n’est pas précisé dans l’extrait relevé : la fiche indique Birkenau et reste inchangée. Le nom est écrit Kinsbourg ; des variantes existent (Kintzbourg, Ginsburger dit Kinsbourg).',
-    refs: [page('Service historique de la Défense · dossier Kinsbourg, Roger, Alexandre', 'https://www.servicehistorique.sga.defense.gouv.fr/ark/127996')] },
+    detail: 'Le Journal officiel du 11 janvier 1995 et le Service historique de la Défense donnent le décès au 28 juillet 1942. La ville de Remiremont relève cette date sur la sépulture. La naissance du 22 août 1890 à Remiremont concorde.',
+    caution: 'Date administrative. Claudine Cardon-Hamet retient le 27 et Mémoire Vive évoque le 19 ou le 27. Le lieu et le nom de famille restent inchangés.',
+    refs: [page('Service historique de la Défense · dossier Kinsbourg, Roger, Alexandre', 'https://www.servicehistorique.sga.defense.gouv.fr/ark/127996'),officiel,remiremont,convoi,memoire] },
   { key: 'samuel-coriat', ...coriat, kind: 'parent', sex: 'M', given: 'Samuel', surname: 'CORIAT',
     detail: 'Deux arbres Geneanet donnent Samuel Coriat, 1844-1899, pour père de Judas Léon Coriat, né à Oran le 30 janvier 1876 et mort le 29 août 1951. L’un d’eux le marie en 1906 à Marguerite Hélène Haguenauer, ce que confirment une fiche Geni et la fiche, mariage du 13 décembre 1906.',
     caution: 'L’arbre dgordon fédère des familles juives d’Algérie : les deux arbres peuvent partager une source. Une fiche Geni mentionne aussi un Judas, frère d’Isaac et fils de Salomon Coriat, probablement un homonyme. Vérifier l’acte de naissance d’Oran.',

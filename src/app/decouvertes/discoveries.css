@@ -85,3 +85,51 @@
 .review-evidence { display:grid; gap:6px; margin-block:14px; color:var(--ink-900); font-weight:600; }
 .review-evidence textarea { width:100%; min-width:0; border:1px solid var(--line); background:var(--paper-card); border-radius:10px; padding:12px; font:inherit; font-size:16px; font-weight:400; resize:vertical; }
 .review-evidence small { font-weight:400; }
+
+/* Dossiers d’archives et revue des propositions */
+.discover .register-promo {
+  display:flex; justify-content:space-between; align-items:center; gap:14px; margin:22px 0 12px;
+  padding:22px clamp(18px,4vw,32px); border-radius:16px; background:var(--green-700); color:#fffaf0;
+  font-weight:400; font-size:15px; line-height:1.45; text-decoration:none;
+}
+.register-promo small {display:block; color:#e4d7b8; font-size:12px; font-weight:700; letter-spacing:.11em; text-transform:uppercase}
+.discover .register-promo small {color:#eddcb7}
+.register-promo strong{display:block; font:550 clamp(25px,4vw,34px)/1.12 var(--font-serif);margin:7px 0}
+.register-promo span:last-child{font-size:28px}
+.discover .register-promo:hover {background:var(--green-800); text-decoration:none}
+.review-list .review-top{font-size:15px;margin-bottom:20px}
+.review-list .review-back{display:inline-block;padding:6px 0}
+.review-list .register-notes{border-bottom:1px solid var(--line-strong);margin-bottom:20px}
+.register-notes p{margin-bottom:10px}
+.dossier-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 22px;padding-bottom:14px}
+.dossier-menu a{display:flex;justify-content:space-between;gap:12px;align-items:center;font-size:15px;min-height:44px}
+.dossier-menu span{white-space:nowrap;color:var(--ink-600)}
+.review-filters .ds-fields input{flex:2 1 270px}
+.review-filters .ds-fields select{flex:1 1 180px}
+.review-filters nav{margin:12px 0 0;gap:6px}
+.review-filters nav button{border-radius:8px;flex:1 1 auto;padding-inline:8px}
+.review-filters nav span{font-variant-numeric:tabular-nums}
+.review-blocks{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.review-blocks button{border-radius:22px;font-size:14px;min-height:42px}
+.review-blocks [aria-pressed=true]{background:#e2ebdf;color:var(--green-800);border-color:#86a28a}
+.review-filters .review-clear{padding:6px 0;text-decoration:underline;text-underline-offset:3px;border:none;font-size:15px}
+.review-guide{font-size:15px;color:var(--ink-600);margin:14px 0}
+.review-list article{background:#fffef9;border:1px solid var(--line);border-radius:16px;padding:clamp(16px,3vw,26px);scroll-margin-top:90px}
+.review-list article:focus-visible,.review-list :is(button,input,select,a,summary):focus-visible{outline:3px solid var(--green-600);outline-offset:3px}
+.review-list article .review-change{border-radius:0 9px 9px 0}
+.review-list .review-locator{color:#604923;background:#f8f1e2;padding:10px 14px;border-radius:8px;font-size:15px;margin:12px 0}
+.review-locator strong{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.1em}
+.review-list article .ds-links{font-size:15px;gap:2px 18px}
+.review-list article .ds-review{margin-top:14px}
+.review-list article .ds-warning{font-size:15px}
+@media(max-width:670px) {
+  .review-filters .ds-fields :is(input,select){flex-basis:100%}
+  .review-filters nav{display:grid;grid-template-columns:1fr 1fr}
+  .review-list .review-top{font-size:14px;margin-bottom:12px}
+  .review-blocks button{flex:auto;font-size:14px;padding:6px 9px}
+  .dossier-menu{grid-template-columns:1fr}
+  .review-list h1{font-size:36px}
+  .review-list article h3{font-size:24px}
+  .review-list .ds-review a{padding:9px 0}
+  .discover .register-promo{padding:16px;margin-top:14px}
+}

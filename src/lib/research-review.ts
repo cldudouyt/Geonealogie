@@ -53,6 +53,17 @@ function blocked(p: Proposal, g: Graph, state: Overrides): string {
   const person = g.persons.get(p.target);
   if (!person && p.target.startsWith('research-')) return 'Filiation à valider au préalable · '+p.name+'.';
   if (!person || person.displayName !== p.name) return 'La fiche a été renommée, supprimée ou fusionnée. Comparaison nécessaire.';
+  if (p.target==='864' && (person.birthDateRaw!=='22 AUG 1890' || person.birthPlace!=='Remiremont' ||
+      !g.spouseRelations.get('864')?.some(r=>r.spouseId==='865' && r.marriageDateRaw==='24 JUN 1920') ||
+      !g.childToParents.get('863')?.includes('864'))) return 'Vérifie la naissance, le mariage et la fille de Roger avant de continuer.';
+  if (p.batch==='registres' && p.target.startsWith('research-')) {
+    const child = p.target==='research-anatole-kinsbourg' ? '864' : 'research-anatole-kinsbourg';
+    if (!g.childToParents.get(child)?.includes(p.target) ||
+        (p.target==='research-alphonse-kinsbourg' && !g.childToParents.get('864')?.includes(child)))
+      return 'Le lien avec Roger a changé. Vérifie la branche Kinsbourg.';
+  }
+  if (p.key==='isaac-wolfisheim' && !['204','205'].every(id=>g.childToParents.get('447')?.includes(id)))
+    return 'Les parents d’Isaac ont changé. Vérifie sa filiation.';
   if (p.kind === 'date') {
     if (p.key==='pimor-deces-1866' && (person.birthYear!=='1785' ||
         !g.spouseRelations.get('488')?.some(r=>r.spouseId==='489') ||
@@ -284,7 +295,7 @@ export async function decide(key:string, action:Decision, revision:number, actor
       for (const [index,[label,url]] of p.refs.entries()) {
         const source: SourceEvidence = {
           id:crypto.randomUUID(), event, url, confidence:'unverified',
-          reference:[label, p.name+' · '+row.title, p.detail, p.caution, p.kind==='archive' && p.license].filter(Boolean).join(' — '),
+          reference:[label, p.name+' · '+row.title, p.locator, p.detail, p.caution, p.kind==='archive' && p.license].filter(Boolean).join(' — '),
           ...(p.kind==='archive' && index===0 ? { archive:{ title:p.title, image:p.image, license:p.license } } : {})
         };
         (record.sources ??= []).push(source);

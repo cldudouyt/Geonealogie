@@ -8,6 +8,16 @@ const article = {
   url: 'https://catxipanda.tothistoria.cat/blog/2023/03/30/algunes-mai-tornaren-una-mirada-a-les-milicianes-catalanes-2-per-soledad-bengoechea/',
 };
 const references: Record<string, UnionReference> = {
+  '1063/197/213': {
+    title: 'Maisons de Strasbourg · mariage n° 678, Strasbourg, 1868',
+    url: 'https://www.maisons-de-strasbourg.fr/vieille-ville/s/rue-de-schiltigheim/12-rue-de-schiltigheim/',
+    note: 'La transcription situe le contrat le 21 décembre et le mariage le 22. Le fichier familial indique le 28. Comparer les jours avec l’acte original.',
+  },
+  '1291/864/865': {
+    title: 'Ville de Remiremont · exposition, page 31 du PDF',
+    url: 'https://www.remiremont.fr/wp-content/files/2023/10/ville-de-remiremont-culture-expo_juif_remiremont_vf.pdf#page=31',
+    note: 'Le dossier municipal signale un premier mariage avec Hélène Lévy en 1920 à Strasbourg puis un mariage avec Alice Gertrude Louise Weiss à Spada en 1933. Vérifier les mentions marginales sur l’acte de naissance de Roger.',
+  },
   '1221/888/924': {
     title: 'Archives de Paris · registres à consulter, Paris 6ᵉ et 11ᵉ',
     url: 'https://archives.paris.fr/archives-numerisees/etat-civil-de-paris/etat-civil-a-partir-de-1860/actes-detat-civil',
