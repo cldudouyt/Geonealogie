@@ -18,8 +18,8 @@ export async function middleware(request: NextRequest) {
       if (tab === 'famille' || tab === 'sources') login.searchParams.set('tab', tab);
     } else if (pathname === '/decouvertes/validation' && request.nextUrl.searchParams.get('etat')==='attente') {
       login.searchParams.set('etat','attente');
-      if (lot==='registres') login.searchParams.set('lot',lot);
-    } else if (pathname === '/decouvertes/validation' && (lot === 'registres' || lot === 'gros-mercader' || lot === 'rita' || lot === 'erreurs')) {
+      if (lot==='registres'||lot==='eure') login.searchParams.set('lot',lot);
+    } else if (pathname === '/decouvertes/validation' && (lot === 'eure' || lot === 'registres' || lot === 'gros-mercader' || lot === 'rita' || lot === 'erreurs')) {
       login.searchParams.set('lot', lot);
     } else if (pathname === '/tree' && focus) {
       login.searchParams.set('focus', focus);

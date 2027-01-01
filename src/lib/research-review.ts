@@ -53,6 +53,24 @@ function blocked(p: Proposal, g: Graph, state: Overrides): string {
   const person = g.persons.get(p.target);
   if (!person && p.target.startsWith('research-')) return 'Filiation à valider au préalable · '+p.name+'.';
   if (!person || person.displayName !== p.name) return 'La fiche a été renommée, supprimée ou fusionnée. Comparaison nécessaire.';
+  if (p.batch==='eure') {
+    const dates: Record<string,string[]> = {
+      '122':['4 NOV 1883'], '126':['1849','20 DEC 1849'], '127':['1857','16 FEB 1857'],
+      '134':['1870','5 APR 1868'], '135':['7 NOV 1859'],
+    };
+    if (dates[p.target] && !dates[p.target].includes(person.birthDateRaw || ''))
+      return 'La date de naissance a changé. Vérifie la fiche avec le registre.';
+    if (p.target.startsWith('research-') && !g.childToParents.get('127')?.includes(p.target))
+      return 'Vérifie le lien avec Rose Gaillard avant de remonter cette branche.';
+    if (['122','126','127'].includes(p.target) && !['126','127'].every(id=>g.childToParents.get('122')?.includes(id)))
+      return 'Les parents de Joseph Houdet ont changé. Vérifie cette famille.';
+  }
+  if (p.kind==='place') {
+    if (person.birthPlace===p.to) return 'Lieu déjà présent.';
+    if ((person.birthPlace || '')!==p.from || (person.birthPlaceFull || '')!==p.fromFull)
+      return 'Le lieu de naissance a changé. Compare la fiche à l’acte.';
+    return '';
+  }
   if (p.target==='864' && (person.birthDateRaw!=='22 AUG 1890' || person.birthPlace!=='Remiremont' ||
       !g.spouseRelations.get('864')?.some(r=>r.spouseId==='865' && r.marriageDateRaw==='24 JUN 1920') ||
       !g.childToParents.get('863')?.includes('864'))) return 'Vérifie la naissance, le mariage et la fille de Roger avant de continuer.';
@@ -167,9 +185,9 @@ function preview(p:Proposal, g:Graph, state:Overrides) {
   const reason = conflict || p.hold || '';
   const canDocument = !!p.hold && !conflict && p.kind!=='merge' && !decision;
   const status = decision || (reason ? 'blocked' : 'pending');
-  const current = p.kind==='merge' ? '' : p.kind==='sibling' ? p.parents.map(([,name])=>name).join(' et ') : p.kind==='date' ? display(p.from) : p.kind==='parent' ?
+  const current = p.kind==='place' ? p.from || 'Non renseigné' : p.kind==='merge' ? '' : p.kind==='sibling' ? p.parents.map(([,name])=>name).join(' et ') : p.kind==='date' ? display(p.from) : p.kind==='parent' ?
     (g.childToParents.get(p.target) ?? []).filter(id=>id!==relativeId(p)).map(id=>g.persons.get(id)?.displayName).join(', ') || 'Aucun parent renseigné' : '';
-  const title = p.kind==='date' ? (p.field==='birthDateRaw'?'Naissance':'Décès')+' · '+display(p.to) :
+  const title = p.kind==='place' ? 'Lieu de naissance · '+p.to : p.kind==='date' ? (p.field==='birthDateRaw'?'Naissance':'Décès')+' · '+display(p.to) :
     p.kind==='sibling' ? (p.sex==='F'?'Sœur':'Frère')+' · '+p.given+' '+p.surname+' · '+display(p.birth)+(p.death?' – '+display(p.death):'') :
     p.kind==='parent' ? (p.sex==='F'?'Mère':'Père')+' · '+(p.given+' '+p.surname).trim() : p.title;
   return { ...p, current, title, status, reason, canDocument, hasTarget:!!person, linkedId:(p.kind==='parent' || p.kind==='sibling') && g.persons.has(relativeId(p)) ? relativeId(p) : '',
@@ -286,7 +304,13 @@ export async function decide(key:string, action:Decision, revision:number, actor
     for (const id of ids) {
       const record = state.newPersons.find(n=>n.id===id) ?? (state.persons[id] ??= {});
       if (p.kind==='date') record[p.field]=p.to;
-      const event = p.kind==='date' ? (p.field==='birthDateRaw'?'Naissance':'Décès') :
+      if (p.kind==='place') {
+        record.birthPlace=p.to;
+        record.birthPlaceFull=p.toFull;
+        record.birthLat=null;
+        record.birthLon=null;
+      }
+      const event = p.kind==='place' ? 'Naissance' : p.kind==='date' ? (p.field==='birthDateRaw'?'Naissance':'Décès') :
         (p.kind==='parent' || p.kind==='sibling') ? 'Filiation' : p.image ? 'Photographie' : 'Document';
       if (documented) (record.sources ??= []).push({
         id:crypto.randomUUID(),event,confidence:'unverified',

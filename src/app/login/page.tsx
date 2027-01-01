@@ -18,10 +18,10 @@ export default function LoginPage() {
     if (params.get('audit') === 'liens') {
       window.location.assign('/anomalies?type=liens');
     } else if (params.get('etat')==='attente') {
-      window.location.assign('/decouvertes/validation?etat=attente'+(lot==='registres'?'&lot=registres':''));
+      window.location.assign('/decouvertes/validation?etat=attente'+((lot==='registres'||lot==='eure')?'&lot='+lot:''));
     } else if (person && /^[a-zA-Z0-9_-]+$/.test(person)) {
       window.location.assign('/person/' + person + (tab === 'famille' || tab === 'sources' ? '?tab=' + tab : ''));
-    } else if (lot === 'registres' || lot === 'gros-mercader' || lot === 'rita' || lot === 'erreurs') window.location.assign('/decouvertes/validation?lot=' + lot);
+    } else if (lot === 'eure' || lot === 'registres' || lot === 'gros-mercader' || lot === 'rita' || lot === 'erreurs') window.location.assign('/decouvertes/validation?lot=' + lot);
     else window.location.assign(focus ? '/tree?focus=' + encodeURIComponent(focus) : '/');
   }, [state?.success]);
 

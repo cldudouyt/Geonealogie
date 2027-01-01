@@ -99,6 +99,10 @@ export default function Discoveries({start,whole,counts,entries,web}:Props) {
       <h1>Découvertes</h1>
       {isAdmin && <Link className="ds-proposals" href="/decouvertes/validation">Propositions <span aria-hidden="true">→</span></Link>}
     </div>
+    {isAdmin && <Link className="register-promo" href="/decouvertes/validation?lot=eure">
+      <span><small>Archives départementales · Eure</small><strong>Familles de l’Eure</strong>
+        Houdet, Gaillard, Rouland et Lédos · actes et filiations à vérifier</span><span aria-hidden="true">→</span>
+    </Link>}
     {isAdmin ? <Link className="register-promo" href="/decouvertes/validation?lot=registres">
       <span><small>Dossier de recherche</small><strong>De Remiremont à Strasbourg</strong>
       Kinsbourg, Weill et Haguenauer · filiations, actes et photos</span><span aria-hidden="true">→</span>
