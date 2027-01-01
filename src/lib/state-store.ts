@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { hasDb, kvReadVersion, kvCompareSet } from './db';
-export async function readState<T>(key: string, fallback: T): Promise<T> {
-  if (hasDb()) { const row = await kvReadVersion<T>(key); if (row) return row.data; }
+export async function readState<T>(key: string, fallback: T, view: 'current-tree' | 'full' = 'full'): Promise<T> {
+  if (hasDb()) { const row = await kvReadVersion<T>(key, view); if (row) return row.data; }
   try { return JSON.parse(await fs.readFile(path.join(process.env.GEO_DATA_DIR || path.join(process.cwd(), 'data'), `${key}.json`), 'utf8')) as T; }
   catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return structuredClone(fallback); throw error; }
 }

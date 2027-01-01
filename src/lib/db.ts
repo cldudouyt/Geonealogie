@@ -263,9 +263,14 @@ export async function updateDbUserPasswordById(userId: string, passwordHash: str
   });
 }
 
-export async function kvReadVersion<T>(id: string): Promise<{ data: T; version: number } | null> {
+export async function kvReadVersion<T>(id: string, view: 'current-tree' | 'full' = 'full'): Promise<{ data: T; version: number } | null> {
   await ensureSchema();
-  const rows = await getSql()`SELECT data, version FROM kv_state WHERE id = ${id}`;
+  // A tree render needs the current edit set, not every prior snapshot.
+  // All writes, history, backups and restoration continue to read the full row.
+  const sql = getSql();
+  const rows = view === 'current-tree' && id === 'overrides'
+    ? await sql`SELECT data - 'history' AS data, version FROM kv_state WHERE id = ${id}`
+    : await sql`SELECT data, version FROM kv_state WHERE id = ${id}`;
   return rows.length ? { data: rows[0].data as T, version: Number(rows[0].version) } : null;
 }
 export async function kvCompareSet(id: string, version: number | null, data: unknown): Promise<boolean> {

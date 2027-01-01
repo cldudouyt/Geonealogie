@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { getDefaultPersonId } from '@/lib/gedcom-store';
 import { getSession } from '@/lib/session';
 import { listDbUsers, hasDb } from '@/lib/db';
+import QuotaTree from '@/components/QuotaTree';
 import TreePage from './TreePage';
 
 export const dynamic = 'force-dynamic';
@@ -14,8 +15,13 @@ export default async function Page({
 }: {
   searchParams: Promise<{ focus?: string; view?: string }>;
 }) {
-  await searchParams; // consume to avoid warning
-  const defaultFocusId = await getDefaultPersonId();
+  const { focus } = await searchParams;
+  let defaultFocusId: string;
+  try {
+    defaultFocusId = await getDefaultPersonId();
+  } catch (error) {
+    return <QuotaTree error={error} focus={focus} />;
+  }
 
   // Personne liée au compte connecté (pour centrage multi-appareils)
   let userPersonId: string | null = null;

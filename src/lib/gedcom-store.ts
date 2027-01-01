@@ -534,7 +534,7 @@ export async function buildStore(overrides: Overrides): Promise<GedcomStore> {
 }
 
 export async function getStore(): Promise<GedcomStore> {
-  const state = await loadOverrides();
+  const state = await loadOverrides('current-tree');
   const revision = state.revision ?? 0;
   if (revision !== storeRevision) { storePromise = null; storeRevision = revision; }
   if (storePromise && Date.now() - storeBuiltAt > STORE_TTL_MS) {

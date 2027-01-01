@@ -105,6 +105,13 @@ const jobs: [key:string, id:string, label:string, at:string, ref:number][] = [
   ['jeremie-hoc','research-jeremie-hoc','Chauffeur de verre','1827',0],
   ['alphonse-kinsbourg','research-alphonse-kinsbourg','Médecin','1858',0],
   ['anatole-1858','research-anatole-kinsbourg','Médecin','',1],
+  ['noemie-houdet-1887','127','Ménagère','1887',0],
+  ['madeleine-ledos-1899','134','Ménagère','1899',0],
+  ['houdet-acte-deces','126','Tanneur','1888',0],
+  ['hermine-sternberg','research-hermine-sternberg','Pianiste','',2],
+  ['marc-trenel','research-marc-trenel','Médecin','',1],
+  ['bernard-deces','218','Médecin','',1],
+  ['daniel-hauser-1999','112','Ingénieur','',0],
   ['andre-notice','318','Mathématicien','',0],
   ['simone-notice','317','Philosophe','',0],
 ];
@@ -133,10 +140,20 @@ async function applyReviewed(g:Graph, s:Overrides, touched:Set<string>) {
     if (!keys.includes(key)) continue;
     const p=catalog.find(row=>row.key===key)!;
     const record = s.newPersons.find(n=>n.id===id) ?? s.persons[id];
-    if (!record || record.occupation!==undefined || g.persons.get(id)?.occupations.length) continue;
+    if (!record || record.occupation !== undefined) continue;
+    const person = g.persons.get(id);
+    // A child's act also identifies the parent. Verify that parent's own record.
+    if (id === '127' && person?.displayName !== 'Rose Constance Albertine GAILLARD') continue;
+    if (id === '134' && person?.displayName !== 'Eugénie Emilie ROULAND') continue;
+    // The death certificate is the last dated mention. Preserve the earlier,
+    // undated label in the list of GEDCOM occupations and all manual edits.
+    const datedAtDeath = key === 'houdet-acte-deces' && person?.deathDateRaw === '2 MAR 1888'
+      && person.occupations.length === 1 && person.occupations[0] === 'CHARPENTIER'
+      && !person.events.some(e => e.type === 'CHARPENTIER' && e.dateRaw);
+    if (person?.occupations.length && !datedAtDeath) continue;
     const [source,url]=p.refs[index];
     record.occupation=label;
-    (record.sources ??= []).push({id:crypto.randomUUID(),event:'Profession',confidence:nextGeneration.get(key) ?? 'confirmed',url,
+    (record.sources ??= []).push({id:crypto.randomUUID(),event:'Profession',confidence:key === 'daniel-hauser-1999' ? 'approximate' : reviewConfidence(key)!,url,
       reference:[label,at,source].filter(Boolean).join(' · ')});
     occupations.push(id);
     touched.add(id);
@@ -145,14 +162,22 @@ async function applyReviewed(g:Graph, s:Overrides, touched:Set<string>) {
   return s.reviewedJanuary2027;
 }
 
-// One compare-and-set and one undo snapshot. A concurrent edit invalidates the
-// whole plan. The next admin view can retry it against the current tree.
+// A projection only. Its input, the shared tree cache and persistent state stay untouched.
+export async function planReview(snapshot: Overrides) {
+  const proposed: Overrides = structuredClone({ ...snapshot, history: undefined });
+  const touched = new Set<string>();
+  const result = await applyReviewed(await buildStore(proposed), proposed, touched);
+  return { proposed, touched, result };
+}
+
+export function reviewConfidence(key: string) {
+  return reviewed.get(key) ?? nextGeneration.get(key);
+}
+
+// Always recompute on the live revision. Never use a reference copy for writes.
 export async function integrateReviewed(snapshot:Overrides) {
   if (snapshot.reviewedJanuary2027) return;
-  const g=await buildStore(snapshot);
-  const touched=new Set<string>();
-  const proposed:Overrides=structuredClone({...snapshot, history:undefined});
-  const {pairs,keys,occupations}=await applyReviewed(g,proposed,touched);
+  const { proposed, touched, result: { pairs, keys, occupations } } = await planReview(snapshot);
   const label='Validation du 1er janvier 2027 · '+pairs.length+' doublons · '+keys.length+' propositions · '+occupations.length+' métiers';
   try {
     await changeOverrides('Validation familiale',label,[...touched],state=>{

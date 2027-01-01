@@ -340,8 +340,10 @@ function indexProposals(g:Graph) {
   return Array.from(g.persons.values()).flatMap(deathIndex);
 }
 export async function researchQueue() {
-  const state = await loadOverrides();
-  const g = await getStore();
+  return describeQueue(await loadOverrides(), await getStore());
+}
+
+export function describeQueue(state: Overrides, g: Graph) {
   const active = repairs.filter(p=>state.researchDecisions?.[p.key] || Object.entries(state.mergedPersons ?? {})
     .some(([id,to])=>bare(id)===p.separate![0][0][0] && bare(to)===p.target));
   const items = [...active,...parentRepairs(state),...catalog,...indexProposals(g)].map(p=>preview(p,g,state));
