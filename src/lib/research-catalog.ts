@@ -1,3 +1,4 @@
+import { registers } from './research-registers';
 import { fratriesResearch } from './research-fratries';
 import { metzResearch } from './research-metz';
 import { alsaceResearch } from './research-alsace';
@@ -18,7 +19,7 @@ type DateChange = { kind: 'date'; field: 'birthDateRaw' | 'deathDateRaw'; from: 
 type Archive = { kind: 'archive'; title: string; image?: string; license?: string };
 type Merge = { kind: 'merge'; title: string; groups: CopyGroup[]; unlink?: CopyUnlink[]; separate?: CopySeparate[]; after?: string };
 export type Proposal = {
-  key: string; batch?: string; target: string; name: string; hold?: string; detail: string; caution: string; refs: Ref[];
+  key: string; batch?: string; target: string; name: string; hold?: string; locator?: string; detail: string; caution: string; refs: Ref[];
 } & (Parent | Sibling | DateChange | Archive | Merge);
 
 const geneanet = (label: string, query: string): Ref => [label, 'https://gw.geneanet.org/' + query];
@@ -61,6 +62,7 @@ const copies: Proposal[] = copiesResearch.map(({ groups, unlink, separate, after
 });
 
 export const catalog: Proposal[] = [
+  ...registers.map(p=>({...p, batch:'registres'})),
   ...copies,
   { key:'jeanne-1977', target:'59', name:'Jeanne Rosine HAGUENAUER', kind:'date', field:'deathDateRaw',
     from:'8 APR 1978', to:'8 APR 1977',

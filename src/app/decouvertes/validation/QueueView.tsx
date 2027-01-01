@@ -7,7 +7,9 @@ import type { Queue, Decision } from '@/lib/research-review';
 import ArchiveVisual from '@/components/ArchiveVisual';
 
 const tabs = {pending:'À valider',blocked:'En attente',accepted:'Validées',dismissed:'Écartées'};
+const searchable = (s:string) => s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const batches = [
+  {id:'registres', title:'De Remiremont à Strasbourg'},
   {id:'copies', title:'Copies de fiches · fusions à valider'},
   {id:'fratries', title:'Parents et fratries'},
   {id:'metz', title:'Metz, Francfort et Paris'},
@@ -21,6 +23,8 @@ export default function QueueView(initial:Queue) {
   const params=useSearchParams();
   const [tab,setTab] = useState<keyof typeof tabs>(params.get('etat')==='attente'?'blocked':'pending');
   const [evidence,setEvidence]=useState<Record<string,string>>({});
+  const [query,setQuery]=useState('');
+  const [blockFilter,setBlockFilter]=useState('all');
   const [kind,setKind] = useState('');
   const [confirmation,setConfirmation] = useState('');
   const [message,setMessage] = useState('');
@@ -31,7 +35,35 @@ export default function QueueView(initial:Queue) {
   const checks = ['cycle-weill','cycle-levy','cycle-trenel','parents-charlotte','parents-lyon','parents-haguenauer','parents-daniel','copies-gros','copies-ramon','jeanne-1977','henriette-1820','pimor-deces-1866'];
   const batch = lot==='erreurs' ? {id:lot, title:'Corrections à vérifier'} : lot==='rita' ? {id:lot, title:'Rita Marina et Pablo Mercader Marina'} : priority ? {id:lot, title:'Gros et Mercader'} : batches.find(b=>b.id===lot);
   const selection = lot==='erreurs' ? checks.flatMap(key=>items.filter(p=>p.key===key)) : lot==='rita' ? items.filter(p=>p.key==='rita') : priority ? ['copies-gros','copies-ramon'].flatMap(key=>items.filter(p=>p.key===key)) : batch ? items.filter(p=>p.batch===batch.id) : items;
-  const rows = selection.filter(p=>p.status===tab && (!kind || p.kind===kind));
+  const terms=searchable(query).split(' ').filter(Boolean);
+  const matches=selection.filter(p=>{
+    if (kind && p.kind!==kind) return false;
+    if (!terms.length) return true;
+    const words=searchable([p.title,p.name,p.locator,p.detail,p.current,...p.refs.map(([label])=>label)].join(' '));
+    return terms.every(t=>words.includes(t));
+  });
+  const held=matches.filter(p=>p.status==='blocked');
+  const sources=held.filter(p=>p.canDocument).length;
+  const rows = matches.filter(p=>p.status===tab && (tab!=='blocked' || blockFilter==='all' || p.canDocument===(blockFilter==='source')));
+  function clearFilters() { setKind('');setQuery('');setBlockFilter('all');setConfirmation(''); }
+  function changeTab(t:keyof typeof tabs) {
+    setTab(t);setBlockFilter('all');setConfirmation('');setMessage('');setError('');
+    const url=new URL(window.location.href);
+    if(t==='blocked') url.searchParams.set('etat','attente');
+    else url.searchParams.delete('etat');
+    window.history.replaceState(null,'',url);
+  }
+  const prerequisites = (target:string) => target.startsWith('research-') ?
+    items.find(item=>item.key===target.slice(9) && item.kind==='parent' && item.status==='pending') : undefined;
+  function seePending(target:string) {
+    clearFilters();changeTab('pending');
+    const before=prerequisites(target);
+    requestAnimationFrame(()=>{
+      const card=before && document.getElementById('proposition-'+before.key);
+      if (card) {card.focus({preventScroll:true});card.scrollIntoView({block:'center'});}
+      else window.scrollTo(0,0);
+    });
+  }
   async function submit(p:Queue['items'][number],action:Decision) {
     setError(''); setMessage('');
     setBusy(true);
@@ -46,15 +78,28 @@ export default function QueueView(initial:Queue) {
     finally { setBusy(false); }
   }
   return <main className="discover review-list">
-    <Link href="/decouvertes">← Découvertes</Link>
+    <header className="review-top"><Link href="/decouvertes">← Découvertes</Link><Link href="/history">Historique et annulation</Link></header>
     <p className="folio-kicker">Recherche familiale</p>
-    <h1>Propositions</h1>
-    <p>Vérifie chaque changement avant de l’appliquer. Les références restent marquées « À vérifier » tant que les actes originaux n’ont pas été contrôlés.</p>
-    <div className="ds-links">
-      {batch ? <><strong>{batch.title} · {selection.length} proposition{selection.length===1?'':'s'}</strong>
-        <Link href="/decouvertes/validation">Tout afficher</Link></> :
-        batches.map(b=><Link key={b.id} href={'/decouvertes/validation?lot='+b.id}>{b.title} · {items.filter(p=>p.batch===b.id).length} propositions →</Link>)}
-    </div>
+    <h1>{batch?.title ?? 'Propositions'}</h1>
+    {batch ? <Link className="review-back" href="/decouvertes/validation">Toutes les propositions →</Link> :
+      <p>Compare les sources avant d’ajouter une personne, une date ou un document à l’arbre.</p>}
+    {!batch && <Link className="register-promo" href="/decouvertes/validation?lot=registres">
+      <span><small>Dossier de recherche · Vosges et Bas-Rhin</small><strong>De Remiremont à Strasbourg</strong>
+        Kinsbourg, Weill et Haguenauer · {items.filter(p=>p.batch==='registres' && p.status==='pending').length} à valider</span>
+      <span aria-hidden="true">→</span></Link>}
+    {lot==='registres' && <details className="register-notes">
+      <summary>Quels documents ont été consultés ?</summary>
+      <p>Les photos de la ville de Remiremont et les transcriptions de Wolfisheim et de Strasbourg permettent de comparer plusieurs générations. Les liens vers les registres des Vosges et du Bas-Rhin servent à retrouver les actes originaux. Les images de ces actes restent à contrôler.</p>
+      <p>Pour Roger Kinsbourg, les listes du fonds Gounand et l’extrait numérisé de la cote 6 J 63 en Côte-d’Or n’ont pas permis d’identifier une fiche à son nom. Cette piste reste ouverte.</p>
+      <div className="ds-links">
+        <a target="_blank" rel="noreferrer" href="https://www.archinoe.net/console/filemanager/stream.php?path=/mnt/lustre/ad21/ir/archives_d_origine_privee/achats_dons_legs_ou_depots_d_archives_d_origine_privee_serie_f_close_et_serie_j_/frad021_000000011_liste_6j61.pdf">AD 21 · liste 6 J 61 (PDF) ↗</a>
+        <a target="_blank" rel="noreferrer" href="https://www.archinoe.net/console/filemanager/stream.php?path=/mnt/lustre/ad21/ir/archives_d_origine_privee/achats_dons_legs_ou_depots_d_archives_d_origine_privee_serie_f_close_et_serie_j_/frad021_000000011_liste_6j62.pdf">AD 21 · liste 6 J 62 (PDF) ↗</a>
+        <a target="_blank" rel="noreferrer" href="https://archives.cotedor.fr/v2/ad21/visualiseur/ir_ead_visu_lien.html?ir=23442&amp;id=853078559">AD 21 · extrait 6 J 63 ↗</a>
+      </div>
+    </details>}
+    {!batch && <details className="register-notes"><summary>Parcourir les dossiers de recherche</summary>
+      <div className="dossier-menu">{batches.map(b=><Link key={b.id} href={'/decouvertes/validation?lot='+b.id}>{b.title}<span>{items.filter(p=>p.batch===b.id).length} →</span></Link>)}</div>
+    </details>}
     {lot==='erreurs' && <p>Chaque proposition se valide séparément. Les corrections de dates citent des arbres publiés. <Link href="/anomalies?type=liens">Revoir les incohérences →</Link></p>}
     {lot==='rita' && <p>Rita Marina est déjà reliée à Narciso Mercader comme épouse. Cette proposition concerne uniquement son lien de mère avec Pablo. <Link href="/tree?focus=67">Voir la branche de Pablo →</Link></p>}
     {priority && <p>Chaque correction est indépendante. Les deux hypothèses sur la famille Hauser restent en dehors de cette sélection.</p>}
@@ -72,24 +117,35 @@ export default function QueueView(initial:Queue) {
       <p>{coverage.ambiguous.length} fiches avec plus de deux parents. Vérifie les liens et les éventuels doublons avant toute fusion.</p>
       <div className="ds-links">{coverage.ambiguous.map(row=><Link key={row.id} href={'/person/'+row.id}>{row.name} ({row.count})</Link>)}</div>
     </details>}
-    <nav aria-label="État des propositions">
-      {(Object.keys(tabs) as (keyof typeof tabs)[]).map(t=><button key={t} aria-pressed={tab===t} disabled={busy}
-        onClick={()=>{setTab(t);setKind('');setConfirmation('');setMessage('');setError('')}}>
-        {tabs[t]} ({selection.filter(p=>p.status===t).length})</button>)}
-    </nav>
-    <div className="ds-fields">
-      <select aria-label="Type de proposition" value={kind} disabled={busy} onChange={e=>{setKind(e.target.value);setConfirmation('')}}>
-        <option value="">Tous les types</option><option value="parent">Filiations</option><option value="sibling">Frères et sœurs</option><option value="date">Dates</option><option value="archive">Documents et images</option><option value="merge">Copies de fiches</option>
-      </select>
-      <Link href="/history">Historique et annulation</Link>
+    <div className="review-filters">
+      <div className="ds-fields">
+        <input type="search" aria-label="Rechercher dans les propositions" placeholder="Nom, lieu ou cote d’archives" value={query} disabled={busy}
+          onChange={e=>{setQuery(e.target.value);setConfirmation('');setBlockFilter('all')}}/>
+        <select aria-label="Type de proposition" value={kind} disabled={busy} onChange={e=>{setKind(e.target.value);setBlockFilter('all');setConfirmation('')}}>
+          <option value="">Tous les types</option><option value="parent">Filiations</option><option value="sibling">Frères et sœurs</option><option value="date">Dates</option><option value="archive">Documents et images</option><option value="merge">Copies de fiches</option>
+        </select>
+      </div>
+      <nav aria-label="État des propositions">
+        {(Object.keys(tabs) as (keyof typeof tabs)[]).map(t=><button key={t} aria-pressed={tab===t} disabled={busy} onClick={()=>changeTab(t)}>
+          {tabs[t]} <span>({matches.filter(p=>p.status===t).length})</span></button>)}
+      </nav>
+      {tab==='blocked' && held.length>0 && <div className="review-blocks">
+        <button disabled={busy} aria-pressed={blockFilter==='all'} onClick={()=>{setBlockFilter('all');setConfirmation('')}}>Tout ({held.length})</button>
+        <button disabled={busy} aria-pressed={blockFilter==='source'} onClick={()=>{setBlockFilter('source');setConfirmation('')}}>Source à fournir ({sources})</button>
+        <button disabled={busy} aria-pressed={blockFilter==='check'} onClick={()=>{setBlockFilter('check');setConfirmation('')}}>Prérequis ({held.length-sources})</button>
+      </div>}
+      {(query || kind || blockFilter!=='all') && <button className="review-clear" disabled={busy} onClick={clearFilters}>Effacer les filtres</button>}
     </div>
-    {tab==='blocked' && rows.length>0 && <p className="review-change">Si tu as vérifié une source, indique sa référence pour valider la proposition. Si la fiche a changé ou dépend d’une autre, règle d’abord le problème indiqué. Tu peux aussi écarter une proposition sans modifier l’arbre.</p>}
+    <p className="review-guide">{tab==='blocked' ? 'Ajoute une référence pour les dossiers en attente de source. Les autres indiquent le lien ou la fiche à vérifier.' :
+      'Chaque proposition se traite séparément. Les sources restent marquées « À vérifier » jusqu’au contrôle des originaux.'}</p>
     <p role="status" className="review-result">{message}</p>
-    {!rows.length && lot==='rita' && tab==='pending' && selection[0] && selection[0].status!=='pending' ?
+    {!rows.length && (query || kind || blockFilter!=='all') ?
+      <p>Aucun résultat dans « {tabs[tab]} ». Change d’onglet ou efface les filtres.</p> :
+      !rows.length && lot==='rita' && tab==='pending' && selection[0] && selection[0].status!=='pending' ?
       <p>Cette proposition figure dans « {tabs[selection[0].status as keyof typeof tabs]} ».</p> :
       !rows.length && (priority && tab==='pending' && selection.every(p=>p.status==='accepted') ?
       <p>Les deux corrections sont validées. <Link href="/history">Consulter l’historique</Link></p> : <p>Aucune proposition dans cette sélection.</p>)}
-    {rows.map(p=><article id={'proposition-'+p.key} key={p.key} aria-label={p.name+' · '+p.title}>
+    {rows.map(p=><article tabIndex={-1} id={'proposition-'+p.key} key={p.key} aria-label={p.name+' · '+p.title}>
       <div className="ds-origin">{p.kind==='merge' ? (p.separate?.length ? 'Séparation de fiches' : types.merge) : <>{p.kind==='archive' && p.image ? 'Photographie' : types[p.kind]} · {p.hasTarget ? <Link href={'/person/'+p.target}>{p.name}</Link> : p.name}</>}</div>
       <h3>{p.title}</h3>
       {p.kind==='archive' && p.image && <ArchiveVisual title={p.title} image={p.image} url={p.refs[0][1]} credit={p.refs[0][0]} license={p.license}/>}
@@ -110,6 +166,7 @@ export default function QueueView(initial:Queue) {
       {(tab==='pending'||p.canDocument) && p.kind!=='sibling' && p.kind!=='merge' && <p className="review-change">{p.kind==='parent' ?
         <>Parents actuels · {p.current}<br/>{p.existing?'Relier la fiche existante':'Créer et relier une fiche avec cette identité'}. Aucune union ajoutée.</> :
         p.kind==='date' ? 'Date avant modification · '+p.current : p.image ? 'Afficher cette image depuis Wikimedia sur la fiche et dans l’album.' : 'Ajouter le lien au document sur la fiche.'}</p>}
+      {p.locator && <p className="review-locator"><strong>Repère documentaire</strong>{p.locator}</p>}
       <p>{p.detail}</p><p className="ds-warning">{p.caution}</p>
       <div className="ds-links">{p.refs.map(([label,href])=><a target="_blank" rel="noreferrer" key={href} href={href}>{label} ↗</a>)}</div>
       {tab==='blocked' && <>
@@ -118,7 +175,7 @@ export default function QueueView(initial:Queue) {
           {p.hasTarget && <Link href={'/person/'+p.target+'?tab=famille'}>Comparer la fiche</Link>}
           {p.hasTarget && <Link href={'/person/'+p.target+'?tab=sources'}>Consulter les sources</Link>}
           {(p.target.startsWith('research-') || (p.kind==='merge' && p.after) || p.kind==='sibling') &&
-            <button disabled={busy} onClick={()=>{setKind('');setTab('pending');setConfirmation('');window.scrollTo(0,0)}}>Voir les propositions à valider</button>}
+            <button disabled={busy} onClick={()=>seePending(p.target)}>{prerequisites(p.target) ? 'Voir la filiation à valider' : 'Voir les propositions à valider'}</button>}
           <button disabled={busy} onClick={()=>submit(p,'dismiss')}>Écarter</button>
         </div>}
       </>}

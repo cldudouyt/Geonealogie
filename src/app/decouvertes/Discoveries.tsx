@@ -99,7 +99,10 @@ export default function Discoveries({start,whole,counts,entries,web}:Props) {
       <h1>Découvertes</h1>
       {isAdmin && <Link className="ds-proposals" href="/decouvertes/validation">Propositions <span aria-hidden="true">→</span></Link>}
     </div>
-    {isAdmin ? <p>Dans <strong>Propositions</strong>, vérifie les filiations, les dates et les documents avant de les ajouter à l’arbre.</p> :
+    {isAdmin ? <Link className="register-promo" href="/decouvertes/validation?lot=registres">
+      <span><small>Dossier de recherche</small><strong>De Remiremont à Strasbourg</strong>
+      Kinsbourg, Weill et Haguenauer · filiations, actes et photos</span><span aria-hidden="true">→</span>
+    </Link> :
       <p>La rubrique <strong>Propositions</strong> est réservée aux administrateurs. Tu peux conserver des pistes dans ton carnet de recherche.</p>}
     <h2>Carnet de recherche</h2>
     <p>Retrouve les parents manquants. Les pistes que tu retiens restent dans ton carnet, sans modifier l’arbre.</p>
