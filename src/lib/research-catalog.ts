@@ -1,3 +1,4 @@
+import { nameResearch } from './research-noms';
 import { familyResearch } from './research-family';
 import { heritage } from './research-heritage';
 import { branches } from './research-branches';
@@ -19,7 +20,10 @@ type Sibling = {
   parents: [[id:string, name:string], [id:string, name:string]];
   birth: string; death?: string;
 };
-type DateChange = { kind: 'date'; field: 'birthDateRaw' | 'deathDateRaw'; from: string; to: string };
+type DateChange = { kind: 'date'; from: string; to: string } & (
+  { field:'birthDateRaw' | 'deathDateRaw' } |
+  { field:'marriageDateRaw'; familyId:string; spouse:string; place:string }
+);
 type PlaceChange = { kind: 'place'; from: string; fromFull: string; to: string; toFull: string };
 type Archive = { kind: 'archive'; indexEntry?: boolean; civilEvent?: 'Naissance' | 'Décès' | 'Mariage'; title: string; image?: string; license?: string };
 type Merge = { kind: 'merge'; title: string; groups: CopyGroup[]; unlink?: CopyUnlink[]; separate?: CopySeparate[]; after?: string };
@@ -61,6 +65,7 @@ const copies: Proposal[] = copiesResearch.map(({ groups, unlink, separate, after
 });
 
 export const catalog: Proposal[] = [
+  ...nameResearch.map(p=>({...p, batch:'noms'})),
   ...familyResearch.map(p=>({...p, batch:'familles'})),
   ...heritage.map(p=>({...p, batch:'patrimoine'})),
   ...branches.map(p=>({...p, batch:'branches'})),

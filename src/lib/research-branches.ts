@@ -98,7 +98,7 @@ export const branches: Proposal[] = [
   {key:'prudence-bonnegent-naissance',target:'80',name:'Prudence Rose Emilie BONNEGENT',kind:'archive',civilEvent:'Naissance',title:'Naissance de Prudence Rose Émilie Bonnegent',
     locator:'Bernay · 6 avril 1832 · vue 17 en bas à gauche',
     detail:'La déclaration du 7 avril indique une naissance la veille à cinq heures du matin. Parents nommés dans l’acte, Henri Jean Bonnegent et Christine Cécile Nollent.',
-    caution:'Le mariage indiqué au 22 novembre 1854 dans la fiche reste à localiser.',refs:[prudenceN,marieN,gabrielD]},
+    caution:'Le mariage n° 56 à Bernay distingue le contrat du 22 novembre 1854 et la cérémonie du 6 décembre. Voir le lot « Recherche par nom de famille ».',refs:[prudenceN,marieN,gabrielD]},
   {key:'marie-gabrielle-fromage',target:'73',name:'Marie Gabrielle FROMAGE',kind:'archive',civilEvent:'Naissance',title:'Naissance de Marie Gabrielle Fromage',
     locator:'Bernay · 30 août 1855 · vue 212 en haut à gauche',
     detail:'Marie Gabrielle est née à treize heures, fille de Gabriel Fromage et de Prudence Rose Émilie Bonnegent.',

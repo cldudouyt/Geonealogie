@@ -847,6 +847,15 @@ async function applyOverrides(s: GedcomStore): Promise<void> {
     f.marriagePlace = remaining[0].place;
   }
 
+  // A single ceremony can have a contract on a different day. Keep the original GEDCOM intact.
+  for (const change of overrides.marriageCorrections ?? []) {
+    const f=s.families.get(change.familyId);
+    if (!f?.hasMarriage || f.marriages || f.husbandId!==change.husband || f.wifeId!==change.wife ||
+        f.marriageDateRaw!==change.from || f.marriagePlace!==change.place) continue;
+    f.marriageDateRaw=change.to;
+    f.marriageDate=normalizeDate(change.to);
+  }
+
   // The same family supplies both spouses' facts and the GEDCOM export.
   // Never create a marriage from two parents linked by a validation.
   for (const records of reconcileFamilies(s.families)) {
